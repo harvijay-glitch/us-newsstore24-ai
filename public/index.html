@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>US NewsStore24 — Ultra-Premium American Editorial Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="utility-bar">
+    <div class="utility-inner">
+      <div class="desk-clocks">
+        <span class="live-dot"></span>
+        <strong>LIVE U.S. DESK</strong>
+        <span id="clockEst">EST --:--</span> &bull;
+        <span id="clockCst">CST --:--</span> &bull;
+        <span id="clockPst">PST --:--</span>
+        <div class="edition-pills" id="editionPills"></div>
+      </div>
+      <div class="utility-actions">
+        <button class="util-btn" id="savedToggleBtn">Saved <span id="savedCount">0</span></button>
+        <button class="util-btn" id="darkToggleBtn">Dark</button>
+        <button class="util-btn" id="openStudioBtn">AI Studio</button>
+      </div>
+    </div>
+  </div>
+
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="meta-left" id="todayDate">Thursday, December 24, 2026</div>
+      <a class="brand" href="#top" id="brandReset">US News<span>Store24</span></a>
+      <div class="meta-right">BREAKING &bull; POLICY &bull; TECH &bull; HOLLYWOOD</div>
+    </div>
+  </header>
+
+  <nav class="nav-wrap" aria-label="Primary Categories">
+    <div class="nav-inner">
+      <div class="tabs" id="categoryTabs"></div>
+      <form class="search-box" id="searchForm">
+        <input type="search" id="searchInput" placeholder="Search U.S. headlines..." aria-label="Search headlines" />
+        <button class="btn-primary" type="submit">Go</button>
+      </form>
+    </div>
+  </nav>
+
+  <div class="breaking-bar">
+    <div class="breaking-inner">
+      <span class="breaking-tag">BREAKING</span>
+      <button class="breaking-link" id="breakingBtn">Loading breaking wire...</button>
+    </div>
+  </div>
+
+  <main class="container" id="top">
+    <section class="hero-grid">
+      <div id="leadHero"></div>
+      <div class="hero-stack" id="secondaryHero"></div>
+      <aside class="wire-panel">
+        <div class="wire-title">
+          <span>Live Wire</span>
+          <span id="wireEditionLabel" style="color:var(--accent);">National</span>
+        </div>
+        <div id="liveWireList"></div>
+      </aside>
+    </section>
+
+    <section class="american-brief" aria-label="American Brief">
+      <div class="brief-heading">
+        <span class="brief-kicker">The American Brief</span>
+        <span class="brief-date" id="briefDate">Today's essential reads</span>
+      </div>
+      <div class="brief-grid" id="americanBriefGrid"></div>
+    </section>
+
+    <div class="main-grid">
+      <div>
+        <div class="section-head">
+          <h2 class="section-title" id="feedHeading">Latest American Dispatches</h2>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <select id="sortSelect" class="mini-btn" aria-label="Sort articles">
+              <option value="latest">Sort: Latest</option>
+              <option value="read">Sort: Most Read</option>
+              <option value="title">Sort: Title (A-Z)</option>
+            </select>
+            <button class="mini-btn" id="resetFiltersBtn" style="display:none;">Reset Filters</button>
+          </div>
+        </div>
+        <div class="dispatches-grid" id="dispatchesGrid"></div>
+
+        <section class="deep-dives">
+          <div class="section-head">
+            <h2 class="section-title">Deep Dives</h2>
+            <span style="font-size:12px;color:var(--muted);font-weight:600;">INVESTIGATIVE &amp; LONG-FORM</span>
+          </div>
+          <div class="dives-grid" id="deepDivesGrid"></div>
+        </section>
+
+        <section class="band">
+          <div class="section-head">
+            <h2 class="section-title">State &amp; Metro Watch</h2>
+            <span style="font-size:12px;color:var(--muted);font-weight:600;">REGIONAL BUREAUS</span>
+          </div>
+          <div class="chips" id="metroChips"></div>
+        </section>
+
+        <section class="band">
+          <div class="section-head">
+            <h2 class="section-title">Opinion &amp; Columnists</h2>
+            <span style="font-size:12px;color:var(--muted);font-weight:600;">AMERICAN PERSPECTIVES</span>
+          </div>
+          <div class="opinion-grid" id="opinionGrid"></div>
+
+          <div class="poll-box">
+            <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;color:var(--accent);">READER PULSE</div>
+            <h3 style="margin:6px 0 4px;font-family:'Playfair Display',Georgia,serif;">Will the Federal Reserve hold rates steady through Q2?</h3>
+            <div id="pollOptions"></div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="sidebar">
+        <div class="widget">
+          <h3 class="widget-title"><span>U.S. Markets</span><span style="color:var(--ok);">REAL-TIME</span></h3>
+          <div id="marketsList"></div>
+        </div>
+
+        <div class="widget weather-dark">
+          <h3 class="widget-title" style="color:#fff;border-bottom-color:#ef4444;">
+            <span>U.S. Weather</span>
+            <button class="mini-btn" id="weatherModeBtn" style="color:#fff;border-color:rgba(255,255,255,0.25);">AQI View</button>
+          </h3>
+          <div class="weather-grid" id="weatherGrid"></div>
+        </div>
+
+        <div class="widget">
+          <h3 class="widget-title"><span>Most Read</span></h3>
+          <div id="mostReadList"></div>
+        </div>
+
+        <div class="widget">
+          <span class="badge-red">DAILY BRIEFING</span>
+          <h3 style="font-family:'Playfair Display',Georgia,serif;margin:8px 0 6px;">Morning U.S. Briefing</h3>
+          <p style="font-size:13px;color:var(--muted);margin:0 0 10px;">Concise Capitol Hill notes, Wall Street openings, Hollywood box office, and AI policy shifts.</p>
+          <form id="newsletterForm" style="display:flex;flex-direction:column;gap:8px;">
+            <input type="email" required placeholder="name@company.com" style="padding:9px 11px;border-radius:6px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);" />
+            <button class="btn-primary" type="submit">Subscribe Free</button>
+          </form>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <div>
+        <div class="brand" style="text-align:left;color:#fff;font-size:32px;">US News<span style="color:#ef4444;">Store24</span></div>
+        <p style="font-size:13px;color:#94a3b8;margin-top:10px;">Independent American newsroom pairing rigorous reporting with ELI5, Policy, and AI Studio workflows.</p>
+      </div>
+      <div class="footer-col">
+        <h4>Sections</h4>
+        <a data-cat="Top Stories">Top Stories</a>
+        <a data-cat="U.S. News">U.S. News</a>
+        <a data-cat="Politics">Politics</a>
+        <a data-cat="Business">Business</a>
+        <a data-cat="Tech">Tech</a>
+        <a data-cat="Sports">Sports</a>
+        <a data-cat="Hollywood">Hollywood</a>
+        <a data-cat="Entertainment">Entertainment</a>
+      </div>
+      <div class="footer-col">
+        <h4>Editions</h4>
+        <a data-ed="National">National Desk</a>
+        <a data-ed="East Coast">East Coast</a>
+        <a data-ed="West Coast">West Coast</a>
+        <a data-ed="Heartland">Heartland</a>
+      </div>
+      <div class="footer-col">
+        <h4>Newsroom Tools</h4>
+        <a id="footerStudioBtn">AI Studio Publisher</a>
+        <a id="footerAiBtn">Ask AI Assistant</a>
+        <a id="footerResetBtn">Reset Demo Data</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>&copy; 2026 US NewsStore24. All rights reserved.</span>
+      <span>Built for American Editorial Speed &amp; Clarity</span>
+    </div>
+  </footer>
+
+  <div class="overlay" id="readerOverlay" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding-bottom:12px;">
+        <span class="kicker" id="readerKicker">CATEGORY</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="mini-btn" id="modeEli5">ELI5</button>
+          <button class="mini-btn saved" id="modeStandard">Standard</button>
+          <button class="mini-btn" id="modePolicy">Policy</button>
+          <button class="mini-btn" id="fontSmaller">A-</button>
+          <button class="mini-btn" id="fontLarger">A+</button>
+          <button class="mini-btn" id="copyLinkBtn">Copy Link</button>
+          <button class="mini-btn" id="closeReaderBtn">Close</button>
+        </div>
+      </div>
+      <h2 id="readerTitle" style="font-family:'Playfair Display',Georgia,serif;font-size:30px;line-height:1.2;margin:16px 0 8px;"></h2>
+      <div id="readerMeta" style="font-size:12px;color:var(--muted);margin-bottom:14px;"></div>
+      <img id="readerImg" src="" alt="" style="width:100%;max-height:360px;object-fit:cover;border-radius:8px;margin-bottom:16px;" />
+      <div id="readerBody" style="font-size:16px;line-height:1.72;"></div>
+      <div id="readerRelated" style="margin-top:22px;padding-top:14px;border-top:1px solid var(--line);"></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="studioOverlay" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:10px;">
+        <h3 style="margin:0;font-family:'Playfair Display',Georgia,serif;font-size:24px;">AI Studio — Draft &amp; Publish</h3>
+        <button class="mini-btn" id="closeStudioBtn">Close</button>
+      </div>
+      <form id="studioForm" style="display:grid;gap:12px;margin-top:14px;">
+        <input id="studioTitle" required placeholder="Headline..." style="padding:10px;border-radius:6px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);" />
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <select id="studioCat" style="padding:10px;border-radius:6px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);"></select>
+          <select id="studioEdition" style="padding:10px;border-radius:6px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);">
+            <option>National</option><option>East Coast</option><option>West Coast</option><option>Heartland</option>
+          </select>
+        </div>
+        <input id="studioAuthor" placeholder="Author (e.g., Elena Vance)" style="padding:10px;border-radius:6px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);" />
+        <textarea id="studioBody" rows="5" required placeholder="Write or paste U.S. dispatch body..." style="padding:10px;border-radius:6px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);"></textarea>
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px;">
+          <input type="checkbox" id="studioFeatured" /> Promote as Featured Lead Story
+        </label>
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+          <button type="button" class="btn-ghost" id="studioAiPolish">AI Polish Lead</button>
+          <button type="submit" class="btn-primary">Publish Dispatch</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <aside class="drawer" id="aiDrawer" aria-label="Ask AI News Assistant">
+    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:10px;">
+      <strong>Ask AI News Desk</strong>
+      <button class="mini-btn" id="closeAiBtn">Close</button>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button class="mini-btn ai-preset" data-q="Summarize today's top U.S. stories">Top U.S. Brief</button>
+      <button class="mini-btn ai-preset" data-q="What is happening in Hollywood and Entertainment?">Hollywood &amp; Ent.</button>
+      <button class="mini-btn ai-preset" data-q="Explain Wall Street & Fed outlook">Markets &amp; Fed</button>
+    </div>
+    <div id="aiMessages" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:6px 0;"></div>
+    <form id="aiForm" style="display:flex;gap:8px;">
+      <input id="aiInput" required placeholder="Ask about any U.S. story..." style="flex:1;padding:9px 11px;border-radius:6px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);" />
+      <button class="btn-primary" type="submit">Send</button>
+    </form>
+  </aside>
+
+  <button class="fab-ai" id="openAiBtn">Ask AI</button>
+  <div class="toast" id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
