@@ -1,9 +1,9 @@
 import "dotenv/config";
 import express from "express";
 import path from "path";
-import fs from "fs";
 import { fileURLToPath } from "url";
 import mongoose from "mongoose";
+import { timingSafeEqual } from "crypto";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -12,6 +12,11 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 const MONGO_URI = process.env.MONGO_URI || "";
+const GNEWS_API_KEY = process.env.GNEWS_API_KEY || "";
+const CRON_SECRET = process.env.CRON_SECRET || "";
+const DAILY_NEWS_LIMIT = 5;
+const NEWS_RETENTION_DAYS = 7;
+const NEWS_RETENTION_MS = NEWS_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 
 const articleSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
@@ -24,26 +29,38 @@ const articleSchema = new mongoose.Schema({
   featured: { type: Boolean, default: false },
   image: { type: String, default: "" },
   summary: { type: String, default: "" },
-  body: { type: String, default: "" }
+  body: { type: String, default: "" },
+  country: { type: String, default: "" },
+  source: { type: String, default: "" },
+  sourceUrl: { type: String, unique: true, sparse: true },
+  publishedAt: { type: Date },
+  importedAt: { type: Date },
+  expiresAt: { type: Date }
 }, { timestamps: true });
 
 const Article = mongoose.models.Article || mongoose.model("Article", articleSchema);
+Article.schema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 async function connectDatabase() {
   if (!MONGO_URI) return false;
   if (mongoose.connection.readyState === 1) return true;
   await mongoose.connect(MONGO_URI);
+  await Article.collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
   return true;
 }
 
-async function seedArticlesIfEmpty() {
-  if (!(await connectDatabase())) return false;
-  const count = await Article.countDocuments();
-  if (count > 0) return true;
-  const raw = fs.readFileSync(path.join(__dirname, "data", "articles.json"), "utf8");
-  const articles = JSON.parse(raw);
-  await Article.insertMany(articles);
-  return true;
+function isAuthorizedCron(req) {
+  const authorization = req.get("authorization") || "";
+  const expected = `Bearer ${CRON_SECRET}`;
+  const providedBuffer = Buffer.from(authorization);
+  const expectedBuffer = Buffer.from(expected);
+  return Boolean(CRON_SECRET) &&
+    providedBuffer.length === expectedBuffer.length &&
+    timingSafeEqual(providedBuffer, expectedBuffer);
+}
+
+function getUtcDayStart(date) {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
 app.use(express.json({ limit: "1mb" }));
@@ -51,47 +68,109 @@ app.use(express.static(path.join(__dirname, "public")));
 
 app.get("/api/articles", async (_req, res) => {
   try {
-    if (await seedArticlesIfEmpty()) {
-      const articles = await Article.find({}).sort({ featured: -1, createdAt: -1 }).lean();
-      return res.json(articles);
-    }
+    if (!(await connectDatabase())) return res.json([]);
+    const articles = await Article.find({
+      country: "US",
+      sourceUrl: { $exists: true, $ne: "" },
+      expiresAt: { $gt: new Date() }
+    }).sort({ publishedAt: -1, createdAt: -1 }).lean();
+    return res.json(articles);
   } catch (error) {
     console.error("MongoDB article read failed:", error.message);
-  }
-
-  try {
-    const raw = fs.readFileSync(path.join(__dirname, "data", "articles.json"), "utf8");
-    res.json(JSON.parse(raw));
-  } catch {
-    res.json([]);
+    return res.status(503).json({ error: "Could not load current U.S. news" });
   }
 });
 
-app.post("/api/articles", async (req, res) => {
+app.get("/api/cron/import-us-news", async (req, res) => {
+  if (!isAuthorizedCron(req)) return res.status(401).json({ error: "Unauthorized" });
+  if (!GNEWS_API_KEY) return res.status(503).json({ error: "GNEWS_API_KEY is not configured" });
+
   try {
     if (!(await connectDatabase())) {
-      return res.status(503).json({ error: "MongoDB is not configured" });
+      return res.status(503).json({ error: "MONGO_URI is not configured" });
     }
-    const article = req.body;
-    if (!article?.title || !article?.category || !article?.body) {
-      return res.status(400).json({ error: "title, category, and body are required" });
-    }
-    const saved = await Article.create({
-      id: article.id || `custom-${Date.now()}`,
-      title: article.title,
-      category: article.category,
-      edition: article.edition || "National",
-      author: article.author || "NewsStore24 Desk",
-      readMin: article.readMin || 4,
-      views: article.views || 1200,
-      featured: Boolean(article.featured),
-      image: article.image || "",
-      summary: article.summary || String(article.body).slice(0, 145),
-      body: article.body
+
+    const now = new Date();
+    const dayStart = getUtcDayStart(now);
+    const importedToday = await Article.countDocuments({
+      country: "US",
+      importedAt: { $gte: dayStart }
     });
-    res.status(201).json(saved);
+    const remaining = Math.max(0, DAILY_NEWS_LIMIT - importedToday);
+    if (!remaining) return res.json({ imported: 0, dailyLimit: DAILY_NEWS_LIMIT, message: "Daily limit reached" });
+
+    const url = new URL("https://gnews.io/api/v4/top-headlines");
+    url.search = new URLSearchParams({
+      category: "nation",
+      country: "us",
+      lang: "en",
+      max: "10",
+      apikey: GNEWS_API_KEY
+    }).toString();
+
+    const response = await fetch(url);
+    if (!response.ok) {
+      console.error("GNews request failed:", response.status);
+      return res.status(502).json({ error: "U.S. news provider request failed" });
+    }
+    const feed = await response.json();
+    if (!Array.isArray(feed.articles)) {
+      return res.status(502).json({ error: "U.S. news provider returned an invalid response" });
+    }
+
+    let imported = 0;
+    for (const article of feed.articles) {
+      if (imported >= remaining) break;
+      if (article?.source?.country?.toLowerCase() !== "us" ||
+          article?.lang && article.lang !== "en" ||
+          !article?.title || !article?.url) continue;
+
+      const sourceUrl = String(article.url);
+      if (!/^https:\/\//i.test(sourceUrl)) continue;
+      if (await Article.exists({ sourceUrl })) continue;
+
+      const description = String(article.description || "").trim();
+      const title = String(article.title).trim();
+      const summary = description
+        ? description.slice(0, 250)
+        : title;
+      const parsedPublishedAt = article.publishedAt ? new Date(article.publishedAt) : now;
+      const publishedAt = Number.isNaN(parsedPublishedAt.getTime()) ? now : parsedPublishedAt;
+
+      try {
+        await Article.create({
+          id: `gnews-${article.id || Buffer.from(sourceUrl).toString("base64url").slice(0, 48)}`,
+          title,
+          category: "U.S. News",
+          edition: "National",
+          author: article.source.name || "News source",
+          readMin: 1,
+          views: 0,
+          featured: imported === 0,
+          image: "",
+          summary,
+          body: summary,
+          country: "US",
+          source: String(article.source.name || "News source"),
+          sourceUrl,
+          publishedAt,
+          importedAt: now,
+          expiresAt: new Date(now.getTime() + NEWS_RETENTION_MS)
+        });
+        imported += 1;
+      } catch (error) {
+        if (error?.code !== 11000) throw error;
+      }
+    }
+
+    return res.json({
+      imported,
+      dailyLimit: DAILY_NEWS_LIMIT,
+      expiresAfterDays: NEWS_RETENTION_DAYS
+    });
   } catch (error) {
-    res.status(500).json({ error: "Could not save article" });
+    console.error("U.S. news import failed:", error.message);
+    return res.status(500).json({ error: "U.S. news import failed" });
   }
 });
 

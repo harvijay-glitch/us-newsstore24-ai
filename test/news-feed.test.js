@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+
+process.env.MONGO_URI = "";
+process.env.GNEWS_API_KEY = "";
+process.env.CRON_SECRET = "test-cron-secret";
+
+const { default: app } = await import("../server.js");
+let server;
+let baseUrl;
+
+before(async () => {
+  server = app.listen(0);
+  await new Promise(resolve => server.once("listening", resolve));
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(async () => {
+  if (server) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+});
+
+test("news API returns no demo headlines when the feed database is not configured", async () => {
+  const response = await fetch(`${baseUrl}/api/articles`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), []);
+});
+
+test("scheduled importer rejects requests without its secret", async () => {
+  const response = await fetch(`${baseUrl}/api/cron/import-us-news`);
+  assert.equal(response.status, 401);
+});
+
+test("scheduled importer reports when its news provider key is missing", async () => {
+  const response = await fetch(`${baseUrl}/api/cron/import-us-news`, {
+    headers: { Authorization: "Bearer test-cron-secret" }
+  });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "GNEWS_API_KEY is not configured" });
+});
