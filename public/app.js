@@ -148,8 +148,7 @@ function selectCategory(category) {
 function renderTabs() {
   const wrap = document.getElementById("categoryTabs");
   wrap.innerHTML = CATEGORIES.map(cat => {
-    const count = cat === "Top Stories" ? state.articles.length : state.articles.filter(a => a.category === cat).length;
-    return `<button class="tab-btn ${state.category === cat ? "active" : ""}" data-cat="${escapeHTML(cat)}" aria-pressed="${state.category === cat}">${escapeHTML(cat)}<span class="tab-count">${count}</span></button>`;
+    return `<button class="tab-btn ${state.category === cat ? "active" : ""}" data-cat="${escapeHTML(cat)}" aria-pressed="${state.category === cat}">${escapeHTML(cat)}</button>`;
   }).join("");
   document.querySelectorAll("[data-cat]").forEach(link => {
     link.onclick = event => {

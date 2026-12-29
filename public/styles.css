@@ -121,7 +121,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   border-bottom: 3px solid transparent; white-space: nowrap;
 }
 .tab-btn:hover, .tab-btn.active { color: var(--ink); border-bottom-color: var(--accent); }
-.tab-count { font-size: 10px; opacity: 0.65; margin-left: 3px; }
 .search-box { display: flex; align-items: center; gap: 6px; }
 .search-box input {
   width: 210px; padding: 7px 11px; border: 1px solid var(--line);
