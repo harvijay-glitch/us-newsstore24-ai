@@ -5,7 +5,12 @@ process.env.MONGO_URI = "";
 process.env.GNEWS_API_KEY = "";
 process.env.CRON_SECRET = "test-cron-secret";
 
-const { default: app, isEligibleFeedArticle } = await import("../server.js");
+const {
+  default: app,
+  getHttpsImageUrl,
+  getPublisherImageUrl,
+  isEligibleFeedArticle
+} = await import("../server.js");
 let server;
 let baseUrl;
 
@@ -56,4 +61,23 @@ test("feed rejects explicitly non-U.S. sources and non-HTTPS URLs", () => {
   };
   assert.equal(isEligibleFeedArticle(baseArticle), false);
   assert.equal(isEligibleFeedArticle({ ...baseArticle, source: {}, url: "http://example.com/story" }), false);
+});
+
+test("feed keeps HTTPS article images and ignores other image URLs", () => {
+  const imageUrl = "https://images.example.com/story.jpg";
+  assert.equal(getHttpsImageUrl(imageUrl), imageUrl);
+  assert.equal(getHttpsImageUrl("http://images.example.com/story.jpg"), "");
+  assert.equal(getHttpsImageUrl(undefined), "");
+});
+
+test("publisher image fallback accepts only HTTPS metadata from supported news sites", () => {
+  const imageUrl = "https://assets1.cbsnewsstatic.com/photo.jpg";
+  const html = `<meta property="og:image" content="${imageUrl}">`;
+  assert.equal(getPublisherImageUrl("https://www.cbsnews.com/story", html), imageUrl);
+  assert.equal(getPublisherImageUrl("http://www.cbsnews.com/story", html), "");
+  assert.equal(getPublisherImageUrl("https://example.com/story", html), "");
+  assert.equal(
+    getPublisherImageUrl("https://www.cbsnews.com/story", '<meta property="og:image" content="http://images.example.com/photo.jpg">'),
+    ""
+  );
 });

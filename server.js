@@ -17,6 +17,7 @@ const CRON_SECRET = process.env.CRON_SECRET || "";
 const DAILY_NEWS_LIMIT = 5;
 const NEWS_RETENTION_DAYS = 7;
 const NEWS_RETENTION_MS = NEWS_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+const PUBLISHER_IMAGE_HOSTS = ["accuweather.com", "cbsnews.com", "newsweek.com", "vaticannews.va"];
 
 const articleSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
@@ -61,6 +62,84 @@ function isAuthorizedCron(req) {
 
 function getUtcDayStart(date) {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+}
+
+export function getHttpsImageUrl(image) {
+  return typeof image === "string" && /^https:\/\//i.test(image) ? image : "";
+}
+
+function getTrustedPublisherPageUrl(sourceUrl) {
+  try {
+    const pageUrl = new URL(sourceUrl);
+    const trustedHost = PUBLISHER_IMAGE_HOSTS.some(host =>
+      pageUrl.hostname === host || pageUrl.hostname.endsWith(`.${host}`)
+    );
+    return pageUrl.protocol === "https:" && trustedHost ? pageUrl : null;
+  } catch {
+    return null;
+  }
+}
+
+export function getPublisherImageUrl(sourceUrl, html) {
+  const pageUrl = getTrustedPublisherPageUrl(sourceUrl);
+  if (!pageUrl) return "";
+
+  const tags = html.match(/<meta\b[^>]*>/gi) || [];
+  for (const tag of tags) {
+    if (!/(?:property|name)\s*=\s*["'](?:og:image|twitter:image)["']/i.test(tag)) continue;
+    const content = tag.match(/\bcontent\s*=\s*["']([^"']+)["']/i)?.[1];
+    if (!content) continue;
+
+    try {
+      const imageUrl = new URL(content.replace(/&amp;/g, "&"), pageUrl);
+      if (imageUrl.protocol === "https:") return imageUrl.href;
+    } catch {
+      continue;
+    }
+  }
+  return "";
+}
+
+async function backfillPublisherImages(now) {
+  const articles = await Article.find({
+    country: "US",
+    sourceUrl: { $exists: true, $ne: "" },
+    expiresAt: { $gt: now },
+    image: { $in: ["", null] }
+  }).select({ sourceUrl: 1 }).limit(DAILY_NEWS_LIMIT).lean();
+
+  const results = await Promise.all(articles.map(async article => {
+    const pageUrl = getTrustedPublisherPageUrl(article.sourceUrl);
+    if (!pageUrl) return { lookedUp: false, updated: 0 };
+
+    try {
+      const response = await fetch(pageUrl, {
+        headers: { "User-Agent": "Mozilla/5.0" },
+        signal: AbortSignal.timeout(8000)
+      });
+      if (!response.ok) {
+        console.error("Publisher image lookup failed:", pageUrl.hostname, response.status);
+        return { lookedUp: true, updated: 0 };
+      }
+
+      const image = getPublisherImageUrl(article.sourceUrl, await response.text());
+      if (!image) return { lookedUp: true, updated: 0 };
+
+      const updateResult = await Article.updateOne({
+        _id: article._id,
+        image: { $in: ["", null] }
+      }, { $set: { image } });
+      return { lookedUp: true, updated: updateResult.modifiedCount };
+    } catch (error) {
+      console.error("Publisher image lookup failed:", pageUrl.hostname, error.message);
+      return { lookedUp: true, updated: 0 };
+    }
+  }));
+
+  return {
+    imagesUpdated: results.reduce((count, result) => count + result.updated, 0),
+    imageLookups: results.filter(result => result.lookedUp).length
+  };
 }
 
 export function isEligibleFeedArticle(article) {
@@ -109,7 +188,18 @@ app.get("/api/cron/import-us-news", async (req, res) => {
       importedAt: { $gte: dayStart }
     });
     const remaining = Math.max(0, DAILY_NEWS_LIMIT - importedToday);
-    if (!remaining) return res.json({ imported: 0, dailyLimit: DAILY_NEWS_LIMIT, message: "Daily limit reached" });
+    const publisherBackfill = await backfillPublisherImages(now);
+    let imagesUpdated = publisherBackfill.imagesUpdated;
+    let imageLookups = publisherBackfill.imageLookups;
+    if (!remaining) {
+      console.info("U.S. news image backfill completed:", { imagesUpdated, imageLookups });
+      return res.json({
+        imported: 0,
+        imagesUpdated,
+        dailyLimit: DAILY_NEWS_LIMIT,
+        message: "Daily limit reached"
+      });
+    }
 
     const url = new URL("https://gnews.io/api/v4/top-headlines");
     url.search = new URLSearchParams({
@@ -131,12 +221,24 @@ app.get("/api/cron/import-us-news", async (req, res) => {
     }
 
     let imported = 0;
+    let existingArticlesMatched = 0;
     for (const article of feed.articles) {
-      if (imported >= remaining) break;
-      if (!isEligibleFeedArticle(article)) continue;
+      if (typeof article?.url !== "string" || !/^https:\/\//i.test(article.url)) continue;
 
       const sourceUrl = String(article.url);
-      if (await Article.exists({ sourceUrl })) continue;
+      const image = getHttpsImageUrl(article.image);
+      const existingArticle = await Article.findOne({ sourceUrl });
+      if (existingArticle) {
+        existingArticlesMatched += 1;
+        if (!getHttpsImageUrl(existingArticle.image) && image) {
+          existingArticle.image = image;
+          await existingArticle.save();
+          imagesUpdated += 1;
+        }
+        continue;
+      }
+      if (!isEligibleFeedArticle(article)) continue;
+      if (imported >= remaining) break;
 
       const description = String(article.description || "").trim();
       const title = String(article.title).trim();
@@ -156,7 +258,7 @@ app.get("/api/cron/import-us-news", async (req, res) => {
           readMin: 1,
           views: 0,
           featured: imported === 0,
-          image: "",
+          image,
           summary,
           body: summary,
           country: "US",
@@ -172,8 +274,21 @@ app.get("/api/cron/import-us-news", async (req, res) => {
       }
     }
 
+    const remainingBackfill = await backfillPublisherImages(now);
+    imagesUpdated += remainingBackfill.imagesUpdated;
+    imageLookups += remainingBackfill.imageLookups;
+
+    console.info("U.S. news import completed:", {
+      fetched: feed.articles.length,
+      imported,
+      imagesUpdated,
+      existingArticlesMatched,
+      imageLookups
+    });
+
     return res.json({
       imported,
+      imagesUpdated,
       dailyLimit: DAILY_NEWS_LIMIT,
       expiresAfterDays: NEWS_RETENTION_DAYS
     });
