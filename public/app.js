@@ -112,8 +112,6 @@ function renderAmericanBrief() {
     </div>`).join("");
 }
 function cardHTML(a, compact = false) {
-  const isSaved = state.saved.includes(a.id);
-  const sourceUrl = /^https:\/\//i.test(a.sourceUrl || "") ? a.sourceUrl : "";
   const imageUrl = typeof a.image === "string" && /^https:\/\//i.test(a.image) ? a.image : "";
   const media = imageUrl
     ? `<img class="card-media" src="${escapeHTML(imageUrl)}" alt="${escapeHTML(a.title)}" loading="lazy" onerror="this.onerror=null;this.src='/news-image-placeholder.svg';this.alt='News image unavailable'" />`
@@ -122,10 +120,7 @@ function cardHTML(a, compact = false) {
     <article class="card ${compact ? "compact" : ""}">
       ${media}
       <div class="card-body">
-        <div class="kicker"><span>${escapeHTML(a.category)} &bull; ${escapeHTML(a.edition)}</span><span class="read-time">${a.readMin || 4} min read</span></div>
         <h3 class="${compact ? "headline-md" : "headline-lg"}" data-open="${escapeHTML(a.id)}">${escapeHTML(a.title)}</h3>
-        <p class="summary">${escapeHTML(a.summary)}</p>
-        <div class="card-footer"><span>By ${escapeHTML(a.author)}</span>${sourceUrl ? `<a href="${escapeHTML(sourceUrl)}" target="_blank" rel="noopener noreferrer">Source ↗</a>` : ""}<button class="mini-btn ${isSaved ? "saved" : ""}" data-save="${escapeHTML(a.id)}">${isSaved ? "Saved" : "Save"}</button></div>
       </div>
     </article>`;
 }
@@ -163,17 +158,25 @@ function renderSidebar() {
 }
 function bindCardEvents() {
   document.querySelectorAll("[data-open]").forEach(el => el.onclick = () => openReader(el.dataset.open));
-  document.querySelectorAll("[data-save]").forEach(btn => btn.onclick = (e) => {
-    e.stopPropagation();
-    const id = btn.dataset.save;
-    state.saved = state.saved.includes(id) ? state.saved.filter(x => x !== id) : [...state.saved, id];
-    saveState(); renderAll(); showToast("Reading list updated");
-  });
+}
+function toggleSavedArticle(id) {
+  state.saved = state.saved.includes(id) ? state.saved.filter(x => x !== id) : [...state.saved, id];
+  saveState();
+  renderAll();
+  const saveButton = document.getElementById("readerSaveBtn");
+  const isSaved = state.saved.includes(id);
+  saveButton.textContent = isSaved ? "Saved" : "Save";
+  saveButton.classList.toggle("saved", isSaved);
+  showToast("Reading list updated");
 }
 function openReader(id) {
   const a = state.articles.find(x => x.id === id) || state.articles[0];
   if (!a) return;
   readerArticleId = a.id; readerMode = "standard";
+  const saveButton = document.getElementById("readerSaveBtn");
+  const isSaved = state.saved.includes(a.id);
+  saveButton.textContent = isSaved ? "Saved" : "Save";
+  saveButton.classList.toggle("saved", isSaved);
   document.getElementById("readerKicker").innerHTML = `<span>${a.category} &bull; ${a.edition}</span>`;
   document.getElementById("readerTitle").textContent = a.title;
   const sourceUrl = /^https:\/\//i.test(a.sourceUrl || "") ? a.sourceUrl : "";
@@ -215,6 +218,9 @@ document.getElementById("sortSelect").onchange = (e) => { state.sort = e.target.
 document.getElementById("resetFiltersBtn").onclick = () => { state.category = "Top Stories"; state.search = ""; state.metro = ""; state.savedOnly = false; saveState(); renderAll(); };
 document.getElementById("searchForm").onsubmit = (e) => { e.preventDefault(); state.search = document.getElementById("searchInput").value; saveState(); renderAll(); };
 document.getElementById("closeReaderBtn").onclick = () => document.getElementById("readerOverlay").classList.remove("open");
+document.getElementById("readerSaveBtn").onclick = () => {
+  if (readerArticleId) toggleSavedArticle(readerArticleId);
+};
 document.getElementById("modeEli5").onclick = () => { readerMode = "eli5"; openReader(readerArticleId); };
 document.getElementById("modeStandard").onclick = () => { readerMode = "standard"; openReader(readerArticleId); };
 document.getElementById("modePolicy").onclick = () => { readerMode = "policy"; openReader(readerArticleId); };
