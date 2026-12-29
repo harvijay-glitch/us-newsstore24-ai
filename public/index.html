@@ -66,8 +66,19 @@
 
   <main class="container" id="top">
     <section class="hero-grid">
-      <div id="leadHero"></div>
-      <div class="hero-stack" id="secondaryHero"></div>
+      <div class="hero-stories">
+        <div class="hero-stories-grid">
+          <div id="leadHero"></div>
+          <div class="hero-stack" id="secondaryHero"></div>
+        </div>
+        <section class="american-brief" aria-label="American Brief">
+          <div class="brief-heading">
+            <span class="brief-kicker">The American Brief</span>
+            <span class="brief-date" id="briefDate">Today's essential reads</span>
+          </div>
+          <div class="brief-grid" id="americanBriefGrid"></div>
+        </section>
+      </div>
       <aside class="wire-panel">
         <div class="wire-title">
           <span>Live Wire</span>
@@ -75,14 +86,6 @@
         </div>
         <div id="liveWireList"></div>
       </aside>
-    </section>
-
-    <section class="american-brief" aria-label="American Brief">
-      <div class="brief-heading">
-        <span class="brief-kicker">The American Brief</span>
-        <span class="brief-date" id="briefDate">Today's essential reads</span>
-      </div>
-      <div class="brief-grid" id="americanBriefGrid"></div>
     </section>
 
     <div class="main-grid">
