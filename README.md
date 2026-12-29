@@ -50,5 +50,10 @@ commercially needs a suitable paid plan. `country=us` filters predominantly to
 U.S.-based publishers; it cannot guarantee every reported event takes place
 inside the United States.
 
+The homepage also displays current conditions for four U.S. cities from
+Open-Meteo and market index snapshots from Yahoo Finance. Weather data requires
+Open-Meteo attribution and its free API is non-commercial; market quotes may be
+delayed and are informational only.
+
 Headline search runs in the browser against the loaded feed. The site does not
 currently provide AI-generated answers or manual article publishing.

@@ -219,6 +219,83 @@ function renderMetroChips() {
   chips.innerHTML = METROS.map(m => `<button class="chip ${state.metro === m ? "active" : ""}" data-metro="${m}">${m}</button>`).join("");
   chips.querySelectorAll("button").forEach(btn => btn.onclick = () => { state.metro = state.metro === btn.dataset.metro ? "" : btn.dataset.metro; saveState(); renderAll(); });
 }
+function formatWidgetUpdate(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "America/New_York",
+    timeZoneName: "short"
+  }).format(date);
+}
+async function loadWeatherWidget() {
+  const grid = document.getElementById("weatherGrid");
+  try {
+    const response = await fetch("/api/weather");
+    if (!response.ok) throw new Error(`Weather API returned ${response.status}`);
+    const data = await response.json();
+    if (!Array.isArray(data.locations) || data.locations.length !== 4) {
+      throw new Error("Weather API returned an invalid response");
+    }
+    grid.innerHTML = data.locations.map(location => {
+      if (
+        typeof location.name !== "string" ||
+        !Number.isFinite(location.temperature) ||
+        !Number.isFinite(location.feelsLike) ||
+        typeof location.condition !== "string"
+      ) {
+        throw new Error("Weather API returned invalid current conditions");
+      }
+      return `<div class="weather-cell">
+        <div class="weather-city">${escapeHTML(location.name)}</div>
+        <div class="weather-temp">${escapeHTML(location.temperature.toFixed(0))}&deg;F</div>
+        <div>${escapeHTML(location.condition)}</div>
+        <div class="weather-feels">Feels ${escapeHTML(location.feelsLike.toFixed(0))}&deg;</div>
+      </div>`;
+    }).join("");
+    document.getElementById("weatherUpdated").textContent = `Updated ${formatWidgetUpdate(data.fetchedAt)}`;
+  } catch (error) {
+    console.error("Could not load current weather:", error);
+    grid.innerHTML = `<p class="widget-message" role="status">Current weather is temporarily unavailable.</p>`;
+    document.getElementById("weatherUpdated").textContent = "";
+  }
+}
+async function loadMarketWidget() {
+  const list = document.getElementById("marketList");
+  try {
+    const response = await fetch("/api/markets");
+    if (!response.ok) throw new Error(`Market API returned ${response.status}`);
+    const data = await response.json();
+    if (!Array.isArray(data.quotes) || data.quotes.length !== 3) {
+      throw new Error("Market API returned an invalid response");
+    }
+    list.innerHTML = data.quotes.map(quote => {
+      if (
+        typeof quote.name !== "string" ||
+        typeof quote.symbol !== "string" ||
+        !Number.isFinite(quote.price) ||
+        !Number.isFinite(quote.change) ||
+        !Number.isFinite(quote.changePercent)
+      ) {
+        throw new Error("Market API returned an invalid quote");
+      }
+      const changeClass = quote.change >= 0 ? "pos" : "neg";
+      const changeSign = quote.change > 0 ? "+" : "";
+      const quoteUrl = `https://finance.yahoo.com/quote/${encodeURIComponent(quote.symbol)}/`;
+      return `<div class="market-row">
+        <a class="market-index-name" href="${escapeHTML(quoteUrl)}" target="_blank" rel="noopener noreferrer">${escapeHTML(quote.name)}</a>
+        <div class="market-value">
+          <strong>${escapeHTML(quote.price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}</strong>
+          <span class="${changeClass}">${changeSign}${escapeHTML(quote.change.toFixed(2))} (${changeSign}${escapeHTML(quote.changePercent.toFixed(2))}%)</span>
+        </div>
+      </div>`;
+    }).join("");
+  } catch (error) {
+    console.error("Could not load market data:", error);
+    list.innerHTML = `<p class="widget-message" role="status">Market data is temporarily unavailable.</p>`;
+  }
+}
 function bindCardEvents() {
   document.querySelectorAll("[data-open]").forEach(el => {
     el.onclick = () => openReader(el.dataset.open);
@@ -408,4 +485,4 @@ async function loadArticlesFromDatabase() {
   }
 }
 
-updateClocks(); setInterval(updateClocks, 30000); setInterval(renderBreaking, 15000); renderAll(); loadArticlesFromDatabase();
+updateClocks(); setInterval(updateClocks, 30000); setInterval(renderBreaking, 15000); renderAll(); loadArticlesFromDatabase(); loadWeatherWidget(); loadMarketWidget();

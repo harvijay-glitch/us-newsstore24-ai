@@ -99,6 +99,120 @@ test("local read-only proxy reports upstream failures", async () => {
   }
 });
 
+test("weather endpoint returns current conditions for the configured U.S. cities", async () => {
+  const originalFetch = globalThis.fetch;
+  const weather = Array.from({ length: 4 }, (_, index) => ({
+    current: {
+      temperature_2m: 40 + index,
+      apparent_temperature: 36 + index,
+      weather_code: index === 0 ? 2 : 0,
+      time: "2026-12-29T07:00"
+    }
+  }));
+  globalThis.fetch = async (input, options) => {
+    const url = new URL(String(input));
+    if (url.hostname === "api.open-meteo.com") {
+      assert.equal(url.searchParams.get("temperature_unit"), "fahrenheit");
+      assert.equal(url.searchParams.get("latitude"), "40.7128,38.9072,41.8781,34.0522");
+      assert.equal(options.signal instanceof AbortSignal, true);
+      return new Response(JSON.stringify(weather), {
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    return originalFetch(input, options);
+  };
+
+  try {
+    const response = await originalFetch(`${baseUrl}/api/weather`);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("cache-control"), /s-maxage=600/);
+    const data = await response.json();
+    assert.deepEqual(data.locations.map(location => location.name), [
+      "New York", "Washington", "Chicago", "Los Angeles"
+    ]);
+    assert.equal(data.locations[0].condition, "Partly cloudy");
+    assert.equal(data.locations[0].temperature, 40);
+    assert.equal(data.locations[0].feelsLike, 36);
+    assert.ok(Number.isFinite(Date.parse(data.fetchedAt)));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("market endpoint returns snapshots for the selected indexes", async () => {
+  const originalFetch = globalThis.fetch;
+  const snapshots = {
+    "^GSPC": { price: 6000, previousClose: 5900, time: 1798493812 },
+    "^DJI": { price: 44000, previousClose: 44100, time: 1798493813 },
+    "^IXIC": { price: 20000, previousClose: 19800, time: 1798493814 }
+  };
+  globalThis.fetch = async (input, options) => {
+    const url = new URL(String(input));
+    if (url.hostname === "query1.finance.yahoo.com") {
+      const symbol = decodeURIComponent(url.pathname.split("/").pop());
+      const snapshot = snapshots[symbol];
+      assert.ok(snapshot, `Unexpected index symbol: ${symbol}`);
+      assert.equal(url.searchParams.get("range"), "1d");
+      assert.equal(options.headers["User-Agent"], "Mozilla/5.0");
+      return new Response(JSON.stringify({
+        chart: {
+          result: [{
+            meta: {
+              regularMarketPrice: snapshot.price,
+              chartPreviousClose: snapshot.previousClose,
+              regularMarketTime: snapshot.time
+            }
+          }],
+          error: null
+        }
+      }), {
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    return originalFetch(input, options);
+  };
+
+  try {
+    const response = await originalFetch(`${baseUrl}/api/markets`);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("cache-control"), /s-maxage=60/);
+    const data = await response.json();
+    assert.deepEqual(data.quotes.map(quote => quote.name), [
+      "S&P 500", "Dow Jones", "Nasdaq Composite"
+    ]);
+    assert.equal(data.quotes[0].change, 100);
+    assert.ok(data.quotes[0].changePercent > 0);
+    assert.equal(data.quotes[1].change, -100);
+    assert.ok(data.quotes[1].changePercent < 0);
+    assert.equal(data.quotes[0].updatedAt, new Date(1798493812 * 1000).toISOString());
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("weather and market endpoints report provider failures", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, options) => {
+    const hostname = new URL(String(input)).hostname;
+    if (hostname === "api.open-meteo.com" || hostname === "query1.finance.yahoo.com") {
+      return new Response("", { status: 503 });
+    }
+    return originalFetch(input, options);
+  };
+
+  try {
+    const weatherResponse = await originalFetch(`${baseUrl}/api/weather`);
+    assert.equal(weatherResponse.status, 502);
+    assert.deepEqual(await weatherResponse.json(), { error: "Current weather is temporarily unavailable" });
+
+    const marketsResponse = await originalFetch(`${baseUrl}/api/markets`);
+    assert.equal(marketsResponse.status, 502);
+    assert.deepEqual(await marketsResponse.json(), { error: "Market data is temporarily unavailable" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("local read-only proxy cannot be enabled in production", async () => {
   const originalProxySetting = process.env.LOCAL_NEWS_API_PROXY;
   const originalNodeEnv = process.env.NODE_ENV;

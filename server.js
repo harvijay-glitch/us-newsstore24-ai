@@ -19,9 +19,111 @@ const DAILY_NEWS_LIMIT = 10;
 const NEWS_RETENTION_DAYS = 7;
 const NEWS_RETENTION_MS = NEWS_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 const PUBLISHER_IMAGE_HOSTS = ["accuweather.com", "cbsnews.com", "newsweek.com", "vaticannews.va"];
+const WEATHER_LOCATIONS = [
+  { name: "New York", latitude: 40.7128, longitude: -74.006 },
+  { name: "Washington", latitude: 38.9072, longitude: -77.0369 },
+  { name: "Chicago", latitude: 41.8781, longitude: -87.6298 },
+  { name: "Los Angeles", latitude: 34.0522, longitude: -118.2437 }
+];
+const MARKET_INDEXES = [
+  { name: "S&P 500", symbol: "^GSPC" },
+  { name: "Dow Jones", symbol: "^DJI" },
+  { name: "Nasdaq Composite", symbol: "^IXIC" }
+];
 
 function isLocalReadOnlyProxyEnabled() {
   return process.env.LOCAL_NEWS_API_PROXY === "true" && process.env.NODE_ENV !== "production";
+}
+
+function describeWeatherCode(code) {
+  if (code === 0) return "Clear";
+  if (code === 1) return "Mainly clear";
+  if (code === 2) return "Partly cloudy";
+  if (code === 3) return "Overcast";
+  if (code === 45 || code === 48) return "Fog";
+  if ([51, 53, 55, 56, 57].includes(code)) return "Drizzle";
+  if ([61, 63, 65, 66, 67].includes(code)) return "Rain";
+  if ([71, 73, 75, 77].includes(code)) return "Snow";
+  if ([80, 81, 82].includes(code)) return "Rain showers";
+  if ([85, 86].includes(code)) return "Snow showers";
+  if ([95, 96, 99].includes(code)) return "Thunderstorms";
+  return "Conditions unavailable";
+}
+
+async function fetchCurrentWeather() {
+  const url = new URL("https://api.open-meteo.com/v1/forecast");
+  url.search = new URLSearchParams({
+    latitude: WEATHER_LOCATIONS.map(location => location.latitude).join(","),
+    longitude: WEATHER_LOCATIONS.map(location => location.longitude).join(","),
+    current: "temperature_2m,apparent_temperature,weather_code",
+    temperature_unit: "fahrenheit",
+    timezone: "auto"
+  }).toString();
+
+  const response = await fetch(url, {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!response.ok) throw new Error(`Open-Meteo returned ${response.status}`);
+
+  const results = await response.json();
+  if (!Array.isArray(results) || results.length !== WEATHER_LOCATIONS.length) {
+    throw new Error("Open-Meteo returned an invalid response");
+  }
+
+  const locations = results.map((result, index) => {
+    const current = result?.current;
+    if (
+      typeof current?.temperature_2m !== "number" || !Number.isFinite(current.temperature_2m) ||
+      typeof current.apparent_temperature !== "number" || !Number.isFinite(current.apparent_temperature) ||
+      typeof current.weather_code !== "number" || !Number.isFinite(current.weather_code) ||
+      typeof current.time !== "string"
+    ) {
+      throw new Error("Open-Meteo returned invalid current conditions");
+    }
+
+    return {
+      name: WEATHER_LOCATIONS[index].name,
+      temperature: current.temperature_2m,
+      feelsLike: current.apparent_temperature,
+      condition: describeWeatherCode(current.weather_code)
+    };
+  });
+
+  return { locations, fetchedAt: new Date().toISOString() };
+}
+
+async function fetchMarketQuote(index) {
+  const url = new URL(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(index.symbol)}`);
+  url.search = new URLSearchParams({ range: "1d", interval: "1d" }).toString();
+  const response = await fetch(url, {
+    headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0" },
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!response.ok) throw new Error(`Yahoo Finance returned ${response.status} for ${index.symbol}`);
+
+  const payload = await response.json();
+  const metadata = payload?.chart?.result?.[0]?.meta;
+  const price = metadata?.regularMarketPrice;
+  const previousClose = metadata?.chartPreviousClose;
+  const marketTime = metadata?.regularMarketTime;
+  if (
+    typeof price !== "number" || !Number.isFinite(price) ||
+    typeof previousClose !== "number" || !Number.isFinite(previousClose) || previousClose === 0 ||
+    typeof marketTime !== "number" || !Number.isFinite(marketTime)
+  ) {
+    throw new Error(`Yahoo Finance returned invalid data for ${index.symbol}`);
+  }
+
+  const change = price - previousClose;
+  return {
+    name: index.name,
+    symbol: index.symbol,
+    price,
+    change,
+    changePercent: change / previousClose * 100,
+    updatedAt: new Date(marketTime * 1000).toISOString()
+  };
 }
 
 const articleSchema = new mongoose.Schema({
@@ -214,6 +316,30 @@ app.get("/api/articles", async (_req, res) => {
   } catch (error) {
     console.error("MongoDB article read failed:", error.message);
     return res.status(503).json({ error: "Could not load current U.S. news" });
+  }
+});
+
+app.get("/api/weather", async (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const weather = await fetchCurrentWeather();
+    res.setHeader("Cache-Control", "public, s-maxage=600, stale-while-revalidate=1800");
+    return res.json(weather);
+  } catch (error) {
+    console.error("Weather data request failed:", error.message);
+    return res.status(502).json({ error: "Current weather is temporarily unavailable" });
+  }
+});
+
+app.get("/api/markets", async (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const quotes = await Promise.all(MARKET_INDEXES.map(fetchMarketQuote));
+    res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
+    return res.json({ quotes });
+  } catch (error) {
+    console.error("Market data request failed:", error.message);
+    return res.status(502).json({ error: "Market data is temporarily unavailable" });
   }
 });
 

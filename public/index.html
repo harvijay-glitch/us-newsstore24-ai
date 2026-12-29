@@ -111,6 +111,31 @@
         </section>
       </div>
 
+      <aside class="sidebar" aria-label="Weather and market information">
+        <section class="widget weather-dark" aria-labelledby="weatherTitle">
+          <div class="widget-heading">
+            <h3 class="widget-title" id="weatherTitle">U.S. Weather</h3>
+            <span>Current</span>
+          </div>
+          <div class="weather-grid" id="weatherGrid">
+            <p class="widget-message" role="status">Loading weather…</p>
+          </div>
+          <p class="widget-note" id="weatherUpdated"></p>
+          <p class="widget-source">Weather data: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a></p>
+        </section>
+
+        <section class="widget" aria-labelledby="marketsTitle">
+          <div class="widget-heading">
+            <h3 class="widget-title" id="marketsTitle">Markets</h3>
+            <span>U.S. indexes</span>
+          </div>
+          <div id="marketList">
+            <p class="widget-message" role="status">Loading market data…</p>
+          </div>
+          <p class="widget-note">Quotes may be delayed. Informational only—not investment advice.</p>
+          <p class="widget-source">Data: <a href="https://finance.yahoo.com/markets/" target="_blank" rel="noopener noreferrer">Yahoo Finance</a></p>
+        </section>
+      </aside>
     </div>
   </main>
 
