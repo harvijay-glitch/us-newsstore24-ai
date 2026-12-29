@@ -114,9 +114,13 @@ function renderAmericanBrief() {
 function cardHTML(a, compact = false) {
   const isSaved = state.saved.includes(a.id);
   const sourceUrl = /^https:\/\//i.test(a.sourceUrl || "") ? a.sourceUrl : "";
+  const imageUrl = typeof a.image === "string" && /^https:\/\//i.test(a.image) ? a.image : "";
+  const media = imageUrl
+    ? `<img class="card-media" src="${escapeHTML(imageUrl)}" alt="${escapeHTML(a.title)}" loading="lazy" onerror="this.onerror=null;this.src='/news-image-placeholder.svg';this.alt='News image unavailable'" />`
+    : `<img class="card-media placeholder-media" src="/news-image-placeholder.svg" alt="News image unavailable" loading="lazy" />`;
   return `
     <article class="card ${compact ? "compact" : ""}">
-      ${a.image ? `<img class="card-media" src="${escapeHTML(a.image)}" alt="${escapeHTML(a.title)}" loading="lazy" />` : `<div class="card-media news-placeholder" aria-hidden="true">U.S. NEWS</div>`}
+      ${media}
       <div class="card-body">
         <div class="kicker"><span>${escapeHTML(a.category)} &bull; ${escapeHTML(a.edition)}</span><span class="read-time">${a.readMin || 4} min read</span></div>
         <h3 class="${compact ? "headline-md" : "headline-lg"}" data-open="${escapeHTML(a.id)}">${escapeHTML(a.title)}</h3>
