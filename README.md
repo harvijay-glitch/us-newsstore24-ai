@@ -27,14 +27,15 @@ This option is ignored when `NODE_ENV=production`.
 ## U.S. news feed
 
 Vercel calls `/api/cron/import-us-news` once daily at 13:00 UTC. The importer
-accepts up to ten English national headlines returned by GNews's U.S. country
-filter each UTC day and stores their source link, short description, and HTTPS
-image URL when available. The page uses a labeled illustration if an image
-cannot be loaded. For existing stories without one, the importer can use HTTPS
-image metadata from supported publisher sites. If GNews includes
-source-country metadata, explicitly non-U.S. sources are rejected; some
-responses omit that metadata. MongoDB expires imported stories after seven
-days. The cron route requires `CRON_SECRET`; the feed requires `GNEWS_API_KEY`.
+fetches U.S.-filtered English headlines for U.S. News, Politics, Business,
+Technology, Sports, Health, Science, and Entertainment, up to ten per category
+each UTC day. It stores source links, short descriptions, and HTTPS image URLs
+when available. The page uses a labeled illustration if an image cannot be
+loaded. For existing stories without one, the importer can use HTTPS image
+metadata from supported publisher sites. If GNews includes source-country
+metadata, explicitly non-U.S. sources are rejected; some responses omit that
+metadata. MongoDB expires imported stories after seven days. The cron route
+requires `CRON_SECRET`; the feed requires `GNEWS_API_KEY`.
 
 ## Public information and policy pages
 

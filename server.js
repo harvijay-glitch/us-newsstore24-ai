@@ -15,10 +15,21 @@ const MONGO_URI = process.env.MONGO_URI || "";
 const GNEWS_API_KEY = process.env.GNEWS_API_KEY || "";
 const CRON_SECRET = process.env.CRON_SECRET || "";
 const PUBLIC_NEWS_API_URL = "https://newsfoxe.com/api/articles";
-const DAILY_NEWS_LIMIT = 10;
+const DAILY_CATEGORY_LIMIT = 10;
+const PUBLISHER_IMAGE_BACKFILL_LIMIT = 10;
 const NEWS_RETENTION_DAYS = 7;
 const NEWS_RETENTION_MS = NEWS_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 const PUBLISHER_IMAGE_HOSTS = ["accuweather.com", "cbsnews.com", "newsweek.com", "vaticannews.va"];
+const GNEWS_FEEDS = [
+  { label: "U.S. News", providerCategory: "nation" },
+  { label: "Politics", providerCategory: "nation", query: "politics" },
+  { label: "Business", providerCategory: "business" },
+  { label: "Technology", providerCategory: "technology" },
+  { label: "Sports", providerCategory: "sports" },
+  { label: "Health", providerCategory: "health" },
+  { label: "Science", providerCategory: "science" },
+  { label: "Entertainment", providerCategory: "entertainment" }
+];
 const WEATHER_LOCATIONS = [
   { name: "New York", latitude: 40.7128, longitude: -74.006 },
   { name: "Washington", latitude: 38.9072, longitude: -77.0369 },
@@ -180,6 +191,20 @@ function getUtcDayStart(date) {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
+export function buildGNewsFeedUrl(feed, apiKey, limit = DAILY_CATEGORY_LIMIT) {
+  const url = new URL("https://gnews.io/api/v4/top-headlines");
+  const parameters = new URLSearchParams({
+    category: feed.providerCategory,
+    country: "us",
+    lang: "en",
+    max: String(limit),
+    apikey: apiKey
+  });
+  if (feed.query) parameters.set("q", feed.query);
+  url.search = parameters.toString();
+  return url;
+}
+
 export function getHttpsImageUrl(image) {
   return typeof image === "string" && /^https:\/\//i.test(image) ? image : "";
 }
@@ -222,7 +247,7 @@ async function backfillPublisherImages(now) {
     sourceUrl: { $exists: true, $ne: "" },
     expiresAt: { $gt: now },
     image: { $in: ["", null] }
-  }).select({ sourceUrl: 1 }).limit(DAILY_NEWS_LIMIT).lean();
+  }).select({ sourceUrl: 1 }).limit(PUBLISHER_IMAGE_BACKFILL_LIMIT).lean();
 
   const results = await Promise.all(articles.map(async article => {
     const pageUrl = getTrustedPublisherPageUrl(article.sourceUrl);
@@ -361,92 +386,99 @@ app.get("/api/cron/import-us-news", async (req, res) => {
 
     const now = new Date();
     const dayStart = getUtcDayStart(now);
-    const importedToday = await Article.countDocuments({
-      country: "US",
-      importedAt: { $gte: dayStart }
-    });
-    const remaining = Math.max(0, DAILY_NEWS_LIMIT - importedToday);
     const publisherBackfill = await backfillPublisherImages(now);
     let imagesUpdated = publisherBackfill.imagesUpdated;
     let imageLookups = publisherBackfill.imageLookups;
-    if (!remaining) {
-      console.info("U.S. news image backfill completed:", { imagesUpdated, imageLookups });
-      return res.json({
-        imported: 0,
-        imagesUpdated,
-        dailyLimit: DAILY_NEWS_LIMIT,
-        message: "Daily limit reached"
-      });
-    }
-
-    const url = new URL("https://gnews.io/api/v4/top-headlines");
-    url.search = new URLSearchParams({
-      category: "nation",
-      country: "us",
-      lang: "en",
-      max: "10",
-      apikey: GNEWS_API_KEY
-    }).toString();
-
-    const response = await fetch(url);
-    if (!response.ok) {
-      console.error("GNews request failed:", response.status);
-      return res.status(502).json({ error: "U.S. news provider request failed" });
-    }
-    const feed = await response.json();
-    if (!Array.isArray(feed.articles)) {
-      return res.status(502).json({ error: "U.S. news provider returned an invalid response" });
-    }
-
     let imported = 0;
     let existingArticlesMatched = 0;
-    for (const article of feed.articles) {
-      if (typeof article?.url !== "string" || !/^https:\/\//i.test(article.url)) continue;
-
-      const sourceUrl = String(article.url);
-      const image = getHttpsImageUrl(article.image);
-      const existingArticle = await Article.findOne({ sourceUrl });
-      if (existingArticle) {
-        existingArticlesMatched += 1;
-        if (!getHttpsImageUrl(existingArticle.image) && image) {
-          existingArticle.image = image;
-          await existingArticle.save();
-          imagesUpdated += 1;
-        }
-        continue;
-      }
-      if (!isEligibleFeedArticle(article)) continue;
-      if (imported >= remaining) break;
-
-      const description = String(article.description || "").trim();
-      const title = String(article.title).trim();
-      const summary = description
-        ? description.slice(0, 250)
-        : title;
-      const parsedPublishedAt = article.publishedAt ? new Date(article.publishedAt) : now;
-      const publishedAt = Number.isNaN(parsedPublishedAt.getTime()) ? now : parsedPublishedAt;
+    const failedCategories = [];
+    const dailyCounts = await Promise.all(GNEWS_FEEDS.map(async feed => ({
+      feed,
+      importedToday: await Article.countDocuments({
+        country: "US",
+        category: feed.label,
+        importedAt: { $gte: dayStart }
+      })
+    })));
+    const feedResults = await Promise.all(dailyCounts.map(async ({ feed, importedToday }) => {
+      const remaining = Math.max(0, DAILY_CATEGORY_LIMIT - importedToday);
+      if (!remaining) return { feed, remaining, articles: [] };
 
       try {
-        await Article.create({
-          id: `gnews-${article.id || Buffer.from(sourceUrl).toString("base64url").slice(0, 48)}`,
-          title,
-          category: "U.S. News",
-          edition: "National",
-          author: article.source.name || "News source",
-          readMin: 1,
-          featured: imported === 0,
-          image,
-          summary,
-          country: "US",
-          source: String(article.source.name || "News source"),
-          sourceUrl,
-          publishedAt,
-          importedAt: now,
-          expiresAt: new Date(now.getTime() + NEWS_RETENTION_MS)
+        const response = await fetch(buildGNewsFeedUrl(feed, GNEWS_API_KEY, remaining), {
+          signal: AbortSignal.timeout(8000)
         });
-        imported += 1;
+        if (!response.ok) {
+          return { feed, remaining, error: `GNews returned ${response.status}` };
+        }
+
+        const result = await response.json();
+        if (!Array.isArray(result?.articles)) {
+          return { feed, remaining, error: "GNews returned an invalid response" };
+        }
+        return { feed, remaining, articles: result.articles };
       } catch (error) {
-        if (error?.code !== 11000) throw error;
+        return { feed, remaining, error: error.message };
+      }
+    }));
+
+    for (const result of feedResults) {
+      if (result.error) {
+        console.error(`GNews request failed for ${result.feed.label}:`, result.error);
+        failedCategories.push(result.feed.label);
+        continue;
+      }
+
+      let categoryImported = 0;
+      for (const article of result.articles) {
+        if (typeof article?.url !== "string" || !/^https:\/\//i.test(article.url)) continue;
+
+        const sourceUrl = String(article.url);
+        const image = getHttpsImageUrl(article.image);
+        const existingArticle = await Article.findOne({ sourceUrl });
+        if (existingArticle) {
+          existingArticlesMatched += 1;
+          if (!getHttpsImageUrl(existingArticle.image) && image) {
+            existingArticle.image = image;
+            await existingArticle.save();
+            imagesUpdated += 1;
+          }
+          continue;
+        }
+        if (!isEligibleFeedArticle(article)) continue;
+        if (categoryImported >= result.remaining) break;
+
+        const description = String(article.description || "").trim();
+        const title = String(article.title).trim();
+        const summary = description
+          ? description.slice(0, 250)
+          : title;
+        const parsedPublishedAt = article.publishedAt ? new Date(article.publishedAt) : now;
+        const publishedAt = Number.isNaN(parsedPublishedAt.getTime()) ? now : parsedPublishedAt;
+
+        try {
+          await Article.create({
+            id: `gnews-${article.id || Buffer.from(sourceUrl).toString("base64url").slice(0, 48)}`,
+            title,
+            category: result.feed.label,
+            edition: "National",
+            author: article.source.name || "News source",
+            readMin: 1,
+            featured: imported === 0,
+            image,
+            summary,
+            country: "US",
+            source: String(article.source.name || "News source"),
+            sourceUrl,
+            publishedAt,
+            importedAt: now,
+            expiresAt: new Date(now.getTime() + NEWS_RETENTION_MS)
+          });
+          categoryImported += 1;
+          imported += 1;
+        } catch (error) {
+          if (error?.code !== 11000) throw error;
+        }
       }
     }
 
@@ -455,18 +487,19 @@ app.get("/api/cron/import-us-news", async (req, res) => {
     imageLookups += remainingBackfill.imageLookups;
 
     console.info("U.S. news import completed:", {
-      fetched: feed.articles.length,
       imported,
       imagesUpdated,
       existingArticlesMatched,
-      imageLookups
+      imageLookups,
+      failedCategories
     });
 
-    return res.json({
+    return res.status(failedCategories.length ? 502 : 200).json({
       imported,
       imagesUpdated,
-      dailyLimit: DAILY_NEWS_LIMIT,
-      expiresAfterDays: NEWS_RETENTION_DAYS
+      dailyLimitPerCategory: DAILY_CATEGORY_LIMIT,
+      expiresAfterDays: NEWS_RETENTION_DAYS,
+      failedCategories
     });
   } catch (error) {
     console.error("U.S. news import failed:", error.message);

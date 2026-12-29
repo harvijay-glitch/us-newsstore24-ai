@@ -8,6 +8,7 @@ process.env.LOCAL_NEWS_API_PROXY = "";
 process.env.NODE_ENV = "test";
 
 const {
+  buildGNewsFeedUrl,
   default: app,
   getHttpsImageUrl,
   getPublisherImageUrl,
@@ -312,6 +313,23 @@ test("feed accepts U.S.-filtered results when GNews omits source country metadat
     url: "https://example.com/story",
     source: { name: "Example News" }
   }), true);
+});
+
+test("topic feed requests retain U.S. filtering and add their category query", () => {
+  const politicsUrl = new URL(buildGNewsFeedUrl({
+    providerCategory: "nation",
+    query: "politics"
+  }, "test-gnews-key", 4));
+  assert.equal(politicsUrl.searchParams.get("category"), "nation");
+  assert.equal(politicsUrl.searchParams.get("q"), "politics");
+  assert.equal(politicsUrl.searchParams.get("country"), "us");
+  assert.equal(politicsUrl.searchParams.get("lang"), "en");
+  assert.equal(politicsUrl.searchParams.get("max"), "4");
+  assert.equal(politicsUrl.searchParams.get("apikey"), "test-gnews-key");
+
+  const sportsUrl = new URL(buildGNewsFeedUrl({ providerCategory: "sports" }, "test-gnews-key"));
+  assert.equal(sportsUrl.searchParams.get("category"), "sports");
+  assert.equal(sportsUrl.searchParams.get("q"), null);
 });
 
 test("feed rejects explicitly non-U.S. sources and non-HTTPS URLs", () => {

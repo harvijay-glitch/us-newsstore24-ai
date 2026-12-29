@@ -1,5 +1,15 @@
 
-const CATEGORIES = ["Top Stories", "U.S. News"];
+const CATEGORIES = [
+  "Top Stories",
+  "U.S. News",
+  "Politics",
+  "Business",
+  "Technology",
+  "Sports",
+  "Health",
+  "Science",
+  "Entertainment"
+];
 const METROS = ["New York", "Washington, D.C.", "Los Angeles", "Chicago", "Austin", "Boston", "Seattle", "Miami"];
 
 const STORAGE_KEY = "usns24_state_v1";
@@ -55,7 +65,7 @@ function loadState() {
 
     const loadedState = {
       ...defaultState,
-      category: typeof parsed.category === "string" ? parsed.category : defaultState.category,
+      category: CATEGORIES.includes(parsed.category) ? parsed.category : defaultState.category,
       edition: typeof parsed.edition === "string" ? parsed.edition : defaultState.edition,
       search: typeof parsed.search === "string" ? parsed.search : defaultState.search,
       sort: parsed.sort === "title" ? "title" : "latest",
@@ -130,6 +140,8 @@ function renderEditions() {
 function selectCategory(category) {
   state.category = category;
   state.savedOnly = false;
+  document.getElementById("categoryMenuToggle").setAttribute("aria-expanded", "false");
+  document.getElementById("categoryTabs").classList.remove("is-open");
   saveState();
   renderAll();
 }
@@ -137,7 +149,7 @@ function renderTabs() {
   const wrap = document.getElementById("categoryTabs");
   wrap.innerHTML = CATEGORIES.map(cat => {
     const count = cat === "Top Stories" ? state.articles.length : state.articles.filter(a => a.category === cat).length;
-    return `<button class="tab-btn ${state.category === cat ? "active" : ""}" data-cat="${cat}">${cat}<span class="tab-count">${count}</span></button>`;
+    return `<button class="tab-btn ${state.category === cat ? "active" : ""}" data-cat="${escapeHTML(cat)}" aria-pressed="${state.category === cat}">${escapeHTML(cat)}<span class="tab-count">${count}</span></button>`;
   }).join("");
   document.querySelectorAll("[data-cat]").forEach(link => {
     link.onclick = event => {
@@ -185,7 +197,7 @@ function cardHTML(a, compact = false) {
     </article>`;
 }
 function renderHeroAndWire(list) {
-  const pool = list.length ? list : state.articles;
+  const pool = list.length ? list : state.category === "Top Stories" ? state.articles : [];
   if (!pool.length) {
     document.getElementById("leadHero").innerHTML = "";
     document.getElementById("secondaryHero").innerHTML = "";
@@ -211,7 +223,9 @@ function renderDispatches(list) {
       ? `No current headlines match ${escapeHTML(state.metro)}.`
       : state.search.trim()
         ? `No headlines match ${escapeHTML(state.search.trim())}.`
-        : "No current U.S. news is available. The feed checks once a day.";
+        : state.category !== "Top Stories"
+          ? `No current ${escapeHTML(state.category)} stories are available. Topic feeds refresh daily.`
+          : "No current U.S. news is available. The feed checks once a day.";
   grid.innerHTML = list.length ? list.map(a => cardHTML(a, true)).join("") : `<div class="widget" style="grid-column:1/-1;">${emptyMessage}</div>`;
 }
 function renderMetroChips() {
@@ -385,6 +399,12 @@ function renderAll() {
 
 document.getElementById("darkToggleBtn").onclick = () => { state.dark = !state.dark; saveState(); renderAll(); };
 document.getElementById("savedToggleBtn").onclick = () => { state.savedOnly = !state.savedOnly; renderAll(); };
+document.getElementById("categoryMenuToggle").onclick = event => {
+  const button = event.currentTarget;
+  const isOpen = button.getAttribute("aria-expanded") === "true";
+  button.setAttribute("aria-expanded", String(!isOpen));
+  document.getElementById("categoryTabs").classList.toggle("is-open", !isOpen);
+};
 document.getElementById("sortSelect").onchange = (e) => { state.sort = e.target.value; saveState(); renderAll(); };
 document.getElementById("resetFiltersBtn").onclick = () => { state.category = "Top Stories"; state.search = ""; state.metro = ""; state.savedOnly = false; saveState(); renderAll(); };
 document.getElementById("searchForm").onsubmit = (e) => { e.preventDefault(); state.search = document.getElementById("searchInput").value; saveState(); renderAll(); };
