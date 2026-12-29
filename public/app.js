@@ -217,7 +217,6 @@ function updateStoryUrl(id) {
 function closeReader() {
   document.getElementById("readerOverlay").classList.remove("open");
   readerArticleId = null;
-  readerMode = "standard";
   updateStoryUrl(null);
   document.title = "NewsFoxe — U.S. News and National Headlines";
   if (lastFocusedElement?.isConnected) lastFocusedElement.focus();
