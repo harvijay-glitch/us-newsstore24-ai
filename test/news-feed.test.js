@@ -30,6 +30,25 @@ test("news API returns no demo headlines when the feed database is not configure
   assert.deepEqual(await response.json(), []);
 });
 
+test("public information and policy pages are available", async () => {
+  const pages = [
+    ["/about.html", "About NewsFoxe"],
+    ["/privacy.html", "Privacy Policy"],
+    ["/terms.html", "Terms of Use"],
+    ["/disclaimer.html", "Disclaimer"],
+    ["/editorial.html", "Editorial Policy"],
+    ["/contact.html", "Contact &amp; Corrections"],
+    ["/cookies.html", "Cookie &amp; Storage Policy"]
+  ];
+
+  for (const [path, heading] of pages) {
+    const response = await fetch(`${baseUrl}${path}`);
+    assert.equal(response.status, 200, `${path} should be available`);
+    assert.match(response.headers.get("content-type"), /text\/html/);
+    assert.ok((await response.text()).includes(`<h1>${heading}</h1>`), `${path} should show its heading`);
+  }
+});
+
 test("scheduled importer rejects requests without its secret", async () => {
   const response = await fetch(`${baseUrl}/api/cron/import-us-news`);
   assert.equal(response.status, 401);
