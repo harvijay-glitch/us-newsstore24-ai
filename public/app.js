@@ -7,35 +7,76 @@ let state = loadState();
 let readerArticleId = null;
 let readerFontPx = 16;
 let lastFocusedElement = null;
-const viewedArticleIds = new Set();
 
-function loadState() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return {
-        articles: [],
-        category: parsed.category || "Top Stories",
-        edition: parsed.edition || "National",
-        search: parsed.search || "",
-        sort: parsed.sort || "latest",
-        metro: parsed.metro || "",
-        saved: Array.isArray(parsed.saved) ? parsed.saved : [],
-        dark: Boolean(parsed.dark),
-        savedOnly: false,
-        pollVote: null
-      };
-    }
-  } catch (_) {}
-  return {
-    articles: [],
-    category: "Top Stories", edition: "National", search: "", sort: "latest",
-    metro: "", saved: [], dark: false, savedOnly: false, pollVote: null
+function persistPreferences(preferences) {
+  const storedPreferences = {
+    category: preferences.category,
+    edition: preferences.edition,
+    search: preferences.search,
+    sort: preferences.sort,
+    metro: preferences.metro,
+    saved: preferences.saved,
+    dark: preferences.dark
   };
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(storedPreferences));
+  } catch (error) {
+    console.error("Could not save reading preferences:", error);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch (cleanupError) {
+      console.error("Could not clear saved news from browser storage:", cleanupError);
+    }
+  }
 }
 
-function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {} }
+function loadState() {
+  const defaultState = {
+    articles: [],
+    category: "Top Stories",
+    edition: "National",
+    search: "",
+    sort: "latest",
+    metro: "",
+    saved: [],
+    dark: false,
+    savedOnly: false,
+    pollVote: null
+  };
+
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaultState;
+
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("Saved reading preferences are invalid");
+    }
+
+    const loadedState = {
+      ...defaultState,
+      category: typeof parsed.category === "string" ? parsed.category : defaultState.category,
+      edition: typeof parsed.edition === "string" ? parsed.edition : defaultState.edition,
+      search: typeof parsed.search === "string" ? parsed.search : defaultState.search,
+      sort: parsed.sort === "title" ? "title" : "latest",
+      metro: typeof parsed.metro === "string" ? parsed.metro : defaultState.metro,
+      saved: Array.isArray(parsed.saved) ? parsed.saved.filter(id => typeof id === "string") : [],
+      dark: Boolean(parsed.dark)
+    };
+    persistPreferences(loadedState);
+    return loadedState;
+  } catch (error) {
+    console.error("Could not load reading preferences:", error);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch (cleanupError) {
+      console.error("Could not clear saved news from browser storage:", cleanupError);
+    }
+    return defaultState;
+  }
+}
+
+function saveState() { persistPreferences(state); }
 function escapeHTML(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -78,7 +119,6 @@ function filteredArticles() {
     const q = state.search.trim().toLowerCase();
     list = list.filter(a => a.title.toLowerCase().includes(q) || a.summary.toLowerCase().includes(q) || a.category.toLowerCase().includes(q));
   }
-  if (state.sort === "read") list.sort((a, b) => (b.views || 0) - (a.views || 0));
   if (state.sort === "title") list.sort((a, b) => a.title.localeCompare(b.title));
   return list;
 }
@@ -179,10 +219,6 @@ function renderMetroChips() {
   chips.innerHTML = METROS.map(m => `<button class="chip ${state.metro === m ? "active" : ""}" data-metro="${m}">${m}</button>`).join("");
   chips.querySelectorAll("button").forEach(btn => btn.onclick = () => { state.metro = state.metro === btn.dataset.metro ? "" : btn.dataset.metro; saveState(); renderAll(); });
 }
-function renderSidebar() {
-  const topRead = [...state.articles].sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 5);
-  document.getElementById("mostReadList").innerHTML = topRead.map((a, i) => `<div class="most-read-item" data-open="${escapeHTML(a.id)}"><span class="rank">${i + 1}</span><div><div style="font-weight:700;line-height:1.3;">${escapeHTML(a.title)}</div><div style="font-size:11px;color:var(--muted);">${escapeHTML(a.category)}</div></div></div>`).join("");
-}
 function bindCardEvents() {
   document.querySelectorAll("[data-open]").forEach(el => {
     el.onclick = () => openReader(el.dataset.open);
@@ -222,21 +258,6 @@ function closeReader() {
   if (lastFocusedElement?.isConnected) lastFocusedElement.focus();
   lastFocusedElement = null;
 }
-async function recordArticleView(article) {
-  if (viewedArticleIds.has(article.id)) return;
-  viewedArticleIds.add(article.id);
-
-  try {
-    const response = await fetch(`/api/articles/${encodeURIComponent(article.id)}/view`, { method: "POST" });
-    if (!response.ok) throw new Error(`Article view API returned ${response.status}`);
-    const result = await response.json();
-    article.views = result.views;
-    renderAll();
-  } catch (error) {
-    viewedArticleIds.delete(article.id);
-    console.error("Could not record article view:", error);
-  }
-}
 function openReader(id, { updateUrl = true } = {}) {
   const a = state.articles.find(x => x.id === id) || state.articles[0];
   if (!a) return;
@@ -264,7 +285,6 @@ function openReader(id, { updateUrl = true } = {}) {
   document.querySelectorAll("#readerRelated [data-open]").forEach(el => el.onclick = () => openReader(el.dataset.open));
   overlay.classList.add("open");
   if (!overlay.contains(document.activeElement)) document.getElementById("closeReaderBtn").focus();
-  void recordArticleView(a);
 }
 function renderReaderBody(a) {
   const el = document.getElementById("readerBody");
@@ -283,7 +303,7 @@ function renderAll() {
   document.getElementById("searchInput").value = state.search;
   renderEditions(); renderTabs(); renderBreaking();
   const list = filteredArticles();
-  renderHeroAndWire(list); renderAmericanBrief(); renderDispatches(list); renderMetroChips(); renderSidebar(); bindCardEvents();
+  renderHeroAndWire(list); renderAmericanBrief(); renderDispatches(list); renderMetroChips(); bindCardEvents();
 }
 
 document.getElementById("darkToggleBtn").onclick = () => { state.dark = !state.dark; saveState(); renderAll(); };

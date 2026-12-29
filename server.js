@@ -14,10 +14,15 @@ const PORT = process.env.PORT || 3000;
 const MONGO_URI = process.env.MONGO_URI || "";
 const GNEWS_API_KEY = process.env.GNEWS_API_KEY || "";
 const CRON_SECRET = process.env.CRON_SECRET || "";
+const PUBLIC_NEWS_API_URL = "https://newsfoxe.com/api/articles";
 const DAILY_NEWS_LIMIT = 10;
 const NEWS_RETENTION_DAYS = 7;
 const NEWS_RETENTION_MS = NEWS_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 const PUBLISHER_IMAGE_HOSTS = ["accuweather.com", "cbsnews.com", "newsweek.com", "vaticannews.va"];
+
+function isLocalReadOnlyProxyEnabled() {
+  return process.env.LOCAL_NEWS_API_PROXY === "true" && process.env.NODE_ENV !== "production";
+}
 
 const articleSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
@@ -26,7 +31,7 @@ const articleSchema = new mongoose.Schema({
   edition: { type: String, required: true },
   author: { type: String, required: true },
   readMin: { type: Number, default: 4 },
-  views: { type: Number, default: 1200 },
+  views: { type: Number, select: false },
   featured: { type: Boolean, default: false },
   image: { type: String, default: "" },
   summary: { type: String, default: "" },
@@ -174,6 +179,28 @@ app.use((_req, res, next) => {
 app.use(express.static(path.join(__dirname, "public")));
 
 app.get("/api/articles", async (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (isLocalReadOnlyProxyEnabled()) {
+    try {
+      const response = await fetch(PUBLIC_NEWS_API_URL, {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(10000)
+      });
+      if (!response.ok) throw new Error(`Public news API returned ${response.status}`);
+
+      const articles = await response.json();
+      if (!Array.isArray(articles)) throw new Error("Public news API returned an invalid response");
+
+      res.setHeader("X-News-Feed-Mode", "read-only");
+      return res.json(articles
+        .filter(article => article?.country === "US" && article.sourceUrl)
+        .map(({ views, ...article }) => article));
+    } catch (error) {
+      console.error("Local read-only news proxy failed:", error.message);
+      return res.status(502).json({ error: "Live U.S. news feed is unavailable" });
+    }
+  }
+
   try {
     if (!(await connectDatabase())) {
       return res.status(503).json({ error: "News database is not configured" });
@@ -182,7 +209,7 @@ app.get("/api/articles", async (_req, res) => {
       country: "US",
       sourceUrl: { $exists: true, $ne: "" },
       expiresAt: { $gt: new Date() }
-    }).sort({ publishedAt: -1, createdAt: -1 }).lean();
+    }).select("-views").sort({ publishedAt: -1, createdAt: -1 }).lean();
     return res.json(articles);
   } catch (error) {
     console.error("MongoDB article read failed:", error.message);
@@ -190,33 +217,15 @@ app.get("/api/articles", async (_req, res) => {
   }
 });
 
-app.post("/api/articles/:id/view", async (req, res) => {
-  const id = req.params.id;
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
-    return res.status(400).json({ error: "Invalid article ID" });
-  }
-
-  try {
-    if (!(await connectDatabase())) {
-      return res.status(503).json({ error: "News database is not configured" });
-    }
-
-    const article = await Article.findOneAndUpdate({
-      id,
-      country: "US",
-      expiresAt: { $gt: new Date() }
-    }, { $inc: { views: 1 } }, { new: true }).select({ views: 1 }).lean();
-
-    if (!article) return res.status(404).json({ error: "Article not found" });
-    return res.json({ views: article.views });
-  } catch (error) {
-    console.error("Article view update failed:", error.message);
-    return res.status(500).json({ error: "Could not record article view" });
-  }
+app.post("/api/articles/:id/view", (_req, res) => {
+  return res.status(410).json({ error: "Article view counts are disabled" });
 });
 
 app.get("/api/cron/import-us-news", async (req, res) => {
   if (!isAuthorizedCron(req)) return res.status(401).json({ error: "Unauthorized" });
+  if (isLocalReadOnlyProxyEnabled()) {
+    return res.status(503).json({ error: "News imports are disabled in read-only proxy mode" });
+  }
   if (!GNEWS_API_KEY) return res.status(503).json({ error: "GNEWS_API_KEY is not configured" });
 
   try {
@@ -299,7 +308,6 @@ app.get("/api/cron/import-us-news", async (req, res) => {
           edition: "National",
           author: article.source.name || "News source",
           readMin: 1,
-          views: 0,
           featured: imported === 0,
           image,
           summary,

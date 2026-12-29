@@ -4,6 +4,8 @@ import { after, before, test } from "node:test";
 process.env.MONGO_URI = "";
 process.env.GNEWS_API_KEY = "";
 process.env.CRON_SECRET = "test-cron-secret";
+process.env.LOCAL_NEWS_API_PROXY = "";
+process.env.NODE_ENV = "test";
 
 const {
   default: app,
@@ -30,6 +32,89 @@ test("news API reports when the feed database is not configured", async () => {
   assert.deepEqual(await response.json(), { error: "News database is not configured" });
 });
 
+test("local read-only proxy serves public articles and disables database writes", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalProxySetting = process.env.LOCAL_NEWS_API_PROXY;
+  const article = {
+    id: "gnews-local-proxy",
+    country: "US",
+    sourceUrl: "https://example.com/story",
+    title: "A public U.S. headline"
+  };
+  process.env.LOCAL_NEWS_API_PROXY = "true";
+  globalThis.fetch = async (input, options) => {
+    if (String(input) === "https://newsfoxe.com/api/articles") {
+      assert.equal(options.headers.Accept, "application/json");
+      return new Response(JSON.stringify([
+        { ...article, views: 42 },
+        { id: "non-us-story", country: "CA", sourceUrl: "https://example.com/foreign" },
+        { id: "missing-source", country: "US" }
+      ]), {
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    return originalFetch(input, options);
+  };
+
+  try {
+    const response = await originalFetch(`${baseUrl}/api/articles`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("x-news-feed-mode"), "read-only");
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await response.json(), [article]);
+
+    const viewResponse = await originalFetch(`${baseUrl}/api/articles/${article.id}/view`, { method: "POST" });
+    assert.equal(viewResponse.status, 410);
+    assert.deepEqual(await viewResponse.json(), { error: "Article view counts are disabled" });
+
+    const importResponse = await originalFetch(`${baseUrl}/api/cron/import-us-news`, {
+      headers: { Authorization: "Bearer test-cron-secret" }
+    });
+    assert.equal(importResponse.status, 503);
+    assert.deepEqual(await importResponse.json(), { error: "News imports are disabled in read-only proxy mode" });
+  } finally {
+    globalThis.fetch = originalFetch;
+    process.env.LOCAL_NEWS_API_PROXY = originalProxySetting;
+  }
+});
+
+test("local read-only proxy reports upstream failures", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalProxySetting = process.env.LOCAL_NEWS_API_PROXY;
+  process.env.LOCAL_NEWS_API_PROXY = "true";
+  globalThis.fetch = async (input, options) => {
+    if (String(input) === "https://newsfoxe.com/api/articles") {
+      return new Response("", { status: 503 });
+    }
+    return originalFetch(input, options);
+  };
+
+  try {
+    const response = await originalFetch(`${baseUrl}/api/articles`);
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "Live U.S. news feed is unavailable" });
+  } finally {
+    globalThis.fetch = originalFetch;
+    process.env.LOCAL_NEWS_API_PROXY = originalProxySetting;
+  }
+});
+
+test("local read-only proxy cannot be enabled in production", async () => {
+  const originalProxySetting = process.env.LOCAL_NEWS_API_PROXY;
+  const originalNodeEnv = process.env.NODE_ENV;
+  process.env.LOCAL_NEWS_API_PROXY = "true";
+  process.env.NODE_ENV = "production";
+
+  try {
+    const response = await fetch(`${baseUrl}/api/articles`);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: "News database is not configured" });
+  } finally {
+    process.env.LOCAL_NEWS_API_PROXY = originalProxySetting;
+    process.env.NODE_ENV = originalNodeEnv;
+  }
+});
+
 test("responses include baseline security headers and hide Express details", async () => {
   const response = await fetch(`${baseUrl}/`);
   assert.equal(response.status, 200);
@@ -40,16 +125,10 @@ test("responses include baseline security headers and hide Express details", asy
   assert.equal(response.headers.get("permissions-policy"), "camera=(), microphone=(), geolocation=()");
 });
 
-test("article view counter rejects invalid IDs", async () => {
-  const response = await fetch(`${baseUrl}/api/articles/invalid.id/view`, { method: "POST" });
-  assert.equal(response.status, 400);
-  assert.deepEqual(await response.json(), { error: "Invalid article ID" });
-});
-
-test("article view counter reports when the database is not configured", async () => {
+test("article view counting is disabled", async () => {
   const response = await fetch(`${baseUrl}/api/articles/gnews-123/view`, { method: "POST" });
-  assert.equal(response.status, 503);
-  assert.deepEqual(await response.json(), { error: "News database is not configured" });
+  assert.equal(response.status, 410);
+  assert.deepEqual(await response.json(), { error: "Article view counts are disabled" });
 });
 
 test("public information and policy pages are available", async () => {

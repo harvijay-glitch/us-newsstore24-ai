@@ -11,11 +11,17 @@ npm start
 
 Open http://localhost:3000.
 
+For a local read-only preview without MongoDB credentials, set
+`LOCAL_NEWS_API_PROXY=true`. The local server then loads headlines from the
+public NewsFoxe API; view-count tracking and local news imports are disabled.
+This option is ignored when `NODE_ENV=production`.
+
 ## Environment variables
 
 - `MONGO_URI`: MongoDB Atlas connection string
 - `GNEWS_API_KEY`: GNews API key for the U.S. headlines feed
 - `CRON_SECRET`: secret used to authenticate the scheduled import route
+- `LOCAL_NEWS_API_PROXY`: use the public NewsFoxe API for local read-only preview
 - `PORT`: optional local server port
 
 ## U.S. news feed
