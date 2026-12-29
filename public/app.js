@@ -425,10 +425,6 @@ document.getElementById("copyLinkBtn").onclick = async () => {
 
 const openHeadlineSearch = () => document.getElementById("headlineSearchDrawer").classList.add("open");
 document.getElementById("openSearchBtn").onclick = openHeadlineSearch;
-document.getElementById("footerSearchBtn").onclick = event => {
-  event.preventDefault();
-  openHeadlineSearch();
-};
 document.getElementById("closeSearchBtn").onclick = () => document.getElementById("headlineSearchDrawer").classList.remove("open");
 function showHeadlineResults(question) {
   const box = document.getElementById("headlineSearchMessages");
@@ -458,7 +454,6 @@ document.getElementById("headlineSearchForm").onsubmit = event => {
   showHeadlineResults(input.value.trim());
   input.value = "";
 };
-document.getElementById("footerResetBtn").onclick = () => { localStorage.removeItem(STORAGE_KEY); state = loadState(); loadArticlesFromDatabase(); renderAll(); showToast("Reading preferences reset"); };
 window.addEventListener("keydown", event => {
   const readerOverlay = document.getElementById("readerOverlay");
   if (event.key === "Escape") {

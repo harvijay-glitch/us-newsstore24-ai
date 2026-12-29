@@ -265,6 +265,15 @@ test("public information and policy pages are available", async () => {
   }
 });
 
+test("homepage footer omits the edition and tools panels", async () => {
+  const response = await fetch(`${baseUrl}/`);
+  assert.equal(response.status, 200);
+  const homepage = await response.text();
+  const footer = homepage.slice(homepage.indexOf("<footer>"), homepage.indexOf("</footer>"));
+  assert.ok(footer.length > 0);
+  assert.doesNotMatch(footer, /<h4>Edition<\/h4>|<h4>Tools<\/h4>|National Desk|Reset reading preferences|footerSearchBtn/);
+});
+
 test("crawler discovery files list the public site and policy pages", async () => {
   const homepageResponse = await fetch(`${baseUrl}/`);
   assert.equal(homepageResponse.status, 200);
