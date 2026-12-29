@@ -3,6 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Scan U.S. national headlines and follow source links to original reporting on NewsFoxe." />
+  <link rel="canonical" href="https://newsfoxe.com/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="NewsFoxe — U.S. News and National Headlines" />
+  <meta property="og:description" content="Scan U.S. national headlines and follow source links to original reporting." />
+  <meta property="og:url" content="https://newsfoxe.com/" />
+  <meta property="og:image" content="https://newsfoxe.com/newsfoxe-logo.svg" />
+  <meta name="twitter:card" content="summary" />
   <title>NewsFoxe — U.S. News and National Headlines</title>
   <link rel="icon" type="image/svg+xml" href="/newsfoxe-logo.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -24,7 +32,6 @@
       <div class="utility-actions">
         <button class="util-btn" id="savedToggleBtn">Saved <span id="savedCount">0</span></button>
         <button class="util-btn" id="darkToggleBtn">Dark</button>
-        <button class="util-btn" id="openStudioBtn">AI Studio</button>
       </div>
     </div>
   </div>
@@ -122,18 +129,17 @@
       </div>
       <div class="footer-col">
         <h4>Sections</h4>
-        <a data-cat="Top Stories">Top Stories</a>
-        <a data-cat="U.S. News">U.S. News</a>
+        <a href="/#top" data-cat="Top Stories">Top Stories</a>
+        <a href="/#top" data-cat="U.S. News">U.S. News</a>
       </div>
       <div class="footer-col">
-        <h4>Editions</h4>
-        <a data-ed="National">National Desk</a>
+        <h4>Edition</h4>
+        <span class="footer-static">National Desk</span>
       </div>
       <div class="footer-col">
-        <h4>Newsroom Tools</h4>
-        <a id="footerStudioBtn">AI Studio Drafts</a>
-        <a id="footerAiBtn">Search U.S. News</a>
-        <a id="footerResetBtn">Reset reading preferences</a>
+        <h4>Tools</h4>
+        <a id="footerSearchBtn" href="#top">Search U.S. News</a>
+        <button type="button" id="footerResetBtn">Reset reading preferences</button>
       </div>
       <div class="footer-col">
         <h4>NewsFoxe</h4>
@@ -155,7 +161,7 @@
     </div>
   </footer>
 
-  <div class="overlay" id="readerOverlay" role="dialog" aria-modal="true">
+  <div class="overlay" id="readerOverlay" role="dialog" aria-modal="true" aria-labelledby="readerTitle">
     <div class="modal">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding-bottom:12px;">
         <span class="kicker" id="readerKicker">CATEGORY</span>
@@ -178,50 +184,22 @@
     </div>
   </div>
 
-  <div class="overlay" id="studioOverlay" role="dialog" aria-modal="true">
-    <div class="modal">
-      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:10px;">
-        <h3 style="margin:0;font-family:'Playfair Display',Georgia,serif;font-size:24px;">AI Studio — Draft Workspace</h3>
-        <button class="mini-btn" id="closeStudioBtn">Close</button>
-      </div>
-      <form id="studioForm" style="display:grid;gap:12px;margin-top:14px;">
-        <p style="margin:0;color:var(--muted);font-size:13px;">Stories are automatically imported from U.S. news sources. Manual publishing is disabled to keep the feed U.S.-only.</p>
-        <input id="studioTitle" required placeholder="Headline..." style="padding:10px;border-radius:6px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);" />
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-          <select id="studioCat" style="padding:10px;border-radius:6px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);"></select>
-          <select id="studioEdition" style="padding:10px;border-radius:6px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);">
-            <option>National</option><option>East Coast</option><option>West Coast</option><option>Heartland</option>
-          </select>
-        </div>
-        <input id="studioAuthor" placeholder="Author (e.g., Elena Vance)" style="padding:10px;border-radius:6px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);" />
-        <textarea id="studioBody" rows="5" required placeholder="Write or paste U.S. dispatch body..." style="padding:10px;border-radius:6px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);"></textarea>
-        <label style="display:flex;align-items:center;gap:8px;font-size:13px;">
-          <input type="checkbox" id="studioFeatured" /> Promote as Featured Lead Story
-        </label>
-        <div style="display:flex;gap:8px;justify-content:flex-end;">
-          <button type="button" class="btn-ghost" id="studioAiPolish">AI Polish Lead</button>
-          <button type="submit" class="btn-primary" disabled>Manual publishing disabled</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <aside class="drawer" id="aiDrawer" aria-label="Search current U.S. news">
+  <aside class="drawer" id="headlineSearchDrawer" aria-label="Search current U.S. news">
     <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:10px;">
-      <strong>Ask U.S. News Desk</strong>
-      <button class="mini-btn" id="closeAiBtn">Close</button>
+      <strong>Search Current Headlines</strong>
+      <button class="mini-btn" id="closeSearchBtn">Close</button>
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;">
-      <button class="mini-btn ai-preset" data-q="Summarize today's top U.S. stories">Top U.S. Brief</button>
+      <button class="mini-btn headline-search-preset" data-q="Summarize today's top U.S. stories">Top U.S. Brief</button>
     </div>
-    <div id="aiMessages" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:6px 0;"></div>
-    <form id="aiForm" style="display:flex;gap:8px;">
-      <input id="aiInput" required placeholder="Ask about any U.S. story..." style="flex:1;padding:9px 11px;border-radius:6px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);" />
-      <button class="btn-primary" type="submit">Send</button>
+    <div id="headlineSearchMessages" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:6px 0;"></div>
+    <form id="headlineSearchForm" role="search" style="display:flex;gap:8px;">
+      <input id="headlineSearchInput" type="search" required aria-label="Search current headlines" placeholder="Search headlines or topics..." style="flex:1;padding:9px 11px;border-radius:6px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);" />
+      <button class="btn-primary" type="submit">Search</button>
     </form>
   </aside>
 
-  <button class="fab-ai" id="openAiBtn">Search U.S. News</button>
+  <button class="fab-search" id="openSearchBtn">Search U.S. News</button>
   <div class="toast" id="toast"></div>
 
   <script src="app.js"></script>

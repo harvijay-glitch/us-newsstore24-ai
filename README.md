@@ -1,6 +1,6 @@
-# US NewsStore24
+# NewsFoxe
 
-Express and MongoDB-backed American news portal.
+Express and MongoDB-backed U.S. news portal.
 
 ## Local development
 
@@ -16,7 +16,6 @@ Open http://localhost:3000.
 - `MONGO_URI`: MongoDB Atlas connection string
 - `GNEWS_API_KEY`: GNews API key for the U.S. headlines feed
 - `CRON_SECRET`: secret used to authenticate the scheduled import route
-- `GEMINI_API_KEY`: optional Gemini API key
 - `PORT`: optional local server port
 
 ## U.S. news feed
@@ -44,3 +43,6 @@ each request to ten results. A public site that is monetized or used
 commercially needs a suitable paid plan. `country=us` filters predominantly to
 U.S.-based publishers; it cannot guarantee every reported event takes place
 inside the United States.
+
+Headline search runs in the browser against the loaded feed. The site does not
+currently provide AI-generated answers or manual article publishing.

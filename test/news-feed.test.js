@@ -30,6 +30,18 @@ test("news API returns no demo headlines when the feed database is not configure
   assert.deepEqual(await response.json(), []);
 });
 
+test("article view counter rejects invalid IDs", async () => {
+  const response = await fetch(`${baseUrl}/api/articles/invalid.id/view`, { method: "POST" });
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "Invalid article ID" });
+});
+
+test("article view counter reports when the database is not configured", async () => {
+  const response = await fetch(`${baseUrl}/api/articles/gnews-123/view`, { method: "POST" });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "News database is not configured" });
+});
+
 test("public information and policy pages are available", async () => {
   const pages = [
     ["/about.html", "About NewsFoxe"],
@@ -46,6 +58,34 @@ test("public information and policy pages are available", async () => {
     assert.equal(response.status, 200, `${path} should be available`);
     assert.match(response.headers.get("content-type"), /text\/html/);
     assert.ok((await response.text()).includes(`<h1>${heading}</h1>`), `${path} should show its heading`);
+  }
+});
+
+test("crawler discovery files list the public site and policy pages", async () => {
+  const homepageResponse = await fetch(`${baseUrl}/`);
+  assert.equal(homepageResponse.status, 200);
+  const homepage = await homepageResponse.text();
+  assert.ok(homepage.includes('<link rel="canonical" href="https://newsfoxe.com/" />'));
+  assert.ok(homepage.includes('property="og:title"'));
+
+  const robotsResponse = await fetch(`${baseUrl}/robots.txt`);
+  assert.equal(robotsResponse.status, 200);
+  assert.match(await robotsResponse.text(), /Sitemap: https:\/\/newsfoxe\.com\/sitemap\.xml/);
+
+  const sitemapResponse = await fetch(`${baseUrl}/sitemap.xml`);
+  assert.equal(sitemapResponse.status, 200);
+  const sitemap = await sitemapResponse.text();
+  for (const path of [
+    "/",
+    "/about.html",
+    "/privacy.html",
+    "/terms.html",
+    "/disclaimer.html",
+    "/editorial.html",
+    "/contact.html",
+    "/cookies.html"
+  ]) {
+    assert.ok(sitemap.includes(`https://newsfoxe.com${path}`), `${path} should be in the sitemap`);
   }
 });
 

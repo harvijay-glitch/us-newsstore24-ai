@@ -1,6 +1,5 @@
 
 const CATEGORIES = ["Top Stories", "U.S. News"];
-const EDITIONS = ["National"];
 const METROS = ["New York", "Washington, D.C.", "Los Angeles", "Chicago", "Austin", "Boston", "Seattle", "Miami"];
 
 const STORAGE_KEY = "usns24_state_v1";
@@ -8,6 +7,8 @@ let state = loadState();
 let readerArticleId = null;
 let readerMode = "standard";
 let readerFontPx = 16;
+let lastFocusedElement = null;
+const viewedArticleIds = new Set();
 
 function loadState() {
   try {
@@ -61,8 +62,7 @@ function filteredArticles() {
   if (state.category !== "Top Stories") list = list.filter(a => a.category === state.category);
   if (state.metro) {
     const m = state.metro.toLowerCase();
-    const matched = list.filter(a => (a.title + a.summary + a.body + a.edition).toLowerCase().includes(m));
-    if (matched.length) list = matched;
+    list = list.filter(a => (a.title + a.summary + a.body + a.edition).toLowerCase().includes(m));
   }
   if (state.search.trim()) {
     const q = state.search.trim().toLowerCase();
@@ -74,9 +74,14 @@ function filteredArticles() {
 }
 function renderEditions() {
   const wrap = document.getElementById("editionPills");
-  wrap.innerHTML = EDITIONS.map(ed => `<button class="edition-btn ${state.edition === ed ? "active" : ""}" data-ed="${ed}">${ed}</button>`).join("");
-  wrap.querySelectorAll("button").forEach(btn => btn.onclick = () => { state.edition = btn.dataset.ed; saveState(); renderAll(); });
+  wrap.innerHTML = `<span class="edition-label">${escapeHTML(state.edition)}</span>`;
   document.getElementById("wireEditionLabel").textContent = state.edition;
+}
+function selectCategory(category) {
+  state.category = category;
+  state.savedOnly = false;
+  saveState();
+  renderAll();
 }
 function renderTabs() {
   const wrap = document.getElementById("categoryTabs");
@@ -84,8 +89,13 @@ function renderTabs() {
     const count = cat === "Top Stories" ? state.articles.length : state.articles.filter(a => a.category === cat).length;
     return `<button class="tab-btn ${state.category === cat ? "active" : ""}" data-cat="${cat}">${cat}<span class="tab-count">${count}</span></button>`;
   }).join("");
-  wrap.querySelectorAll("button").forEach(btn => btn.onclick = () => { state.category = btn.dataset.cat; state.savedOnly = false; saveState(); renderAll(); });
-  document.getElementById("studioCat").innerHTML = CATEGORIES.filter(c => c !== "Top Stories").map(c => `<option>${c}</option>`).join("");
+  document.querySelectorAll("[data-cat]").forEach(link => {
+    link.onclick = event => {
+      if (link.tagName === "A") event.preventDefault();
+      selectCategory(link.dataset.cat);
+      if (link.closest(".footer-inner")) document.getElementById("top").scrollIntoView({ behavior: "smooth" });
+    };
+  });
 }
 function renderBreaking() {
   const btn = document.getElementById("breakingBtn");
@@ -120,7 +130,7 @@ function cardHTML(a, compact = false) {
     <article class="card ${compact ? "compact" : ""}">
       ${media}
       <div class="card-body">
-        <h3 class="${compact ? "headline-md" : "headline-lg"}" data-open="${escapeHTML(a.id)}">${escapeHTML(a.title)}</h3>
+        <h3 class="${compact ? "headline-md" : "headline-lg"}"><button type="button" class="headline-link" data-open="${escapeHTML(a.id)}">${escapeHTML(a.title)}</button></h3>
       </div>
     </article>`;
 }
@@ -145,7 +155,14 @@ function renderDispatches(list) {
   const grid = document.getElementById("dispatchesGrid");
   document.getElementById("feedHeading").textContent = state.savedOnly ? "Saved Reading List" : state.category === "Top Stories" ? "Latest American Dispatches" : `${state.category} Dispatches`;
   document.getElementById("resetFiltersBtn").style.display = (state.savedOnly || state.category !== "Top Stories" || state.search.trim() || state.metro) ? "inline-block" : "none";
-  grid.innerHTML = list.length ? list.map(a => cardHTML(a, true)).join("") : `<div class="widget" style="grid-column:1/-1;">No current U.S. news is available. The feed checks once a day.</div>`;
+  const emptyMessage = state.savedOnly
+    ? "No saved stories yet."
+    : state.metro
+      ? `No current headlines match ${escapeHTML(state.metro)}.`
+      : state.search.trim()
+        ? `No headlines match ${escapeHTML(state.search.trim())}.`
+        : "No current U.S. news is available. The feed checks once a day.";
+  grid.innerHTML = list.length ? list.map(a => cardHTML(a, true)).join("") : `<div class="widget" style="grid-column:1/-1;">${emptyMessage}</div>`;
 }
 function renderMetroChips() {
   const chips = document.getElementById("metroChips");
@@ -157,7 +174,19 @@ function renderSidebar() {
   document.getElementById("mostReadList").innerHTML = topRead.map((a, i) => `<div class="most-read-item" data-open="${escapeHTML(a.id)}"><span class="rank">${i + 1}</span><div><div style="font-weight:700;line-height:1.3;">${escapeHTML(a.title)}</div><div style="font-size:11px;color:var(--muted);">${escapeHTML(a.category)}</div></div></div>`).join("");
 }
 function bindCardEvents() {
-  document.querySelectorAll("[data-open]").forEach(el => el.onclick = () => openReader(el.dataset.open));
+  document.querySelectorAll("[data-open]").forEach(el => {
+    el.onclick = () => openReader(el.dataset.open);
+    if (el.tagName === "BUTTON" || el.tagName === "A") return;
+    el.setAttribute("role", "button");
+    el.setAttribute("tabindex", "0");
+    el.setAttribute("aria-haspopup", "dialog");
+    el.setAttribute("aria-controls", "readerOverlay");
+    el.onkeydown = event => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      openReader(el.dataset.open);
+    };
+  });
 }
 function toggleSavedArticle(id) {
   state.saved = state.saved.includes(id) ? state.saved.filter(x => x !== id) : [...state.saved, id];
@@ -169,26 +198,66 @@ function toggleSavedArticle(id) {
   saveButton.classList.toggle("saved", isSaved);
   showToast("Reading list updated");
 }
-function openReader(id) {
+function updateStoryUrl(id) {
+  const url = new URL(window.location.href);
+  if (id) url.searchParams.set("story", id);
+  else url.searchParams.delete("story");
+  window.history.replaceState(null, "", url);
+}
+function closeReader() {
+  document.getElementById("readerOverlay").classList.remove("open");
+  readerArticleId = null;
+  readerMode = "standard";
+  updateStoryUrl(null);
+  document.title = "NewsFoxe — U.S. News and National Headlines";
+  if (lastFocusedElement?.isConnected) lastFocusedElement.focus();
+  lastFocusedElement = null;
+}
+async function recordArticleView(article) {
+  if (viewedArticleIds.has(article.id)) return;
+  viewedArticleIds.add(article.id);
+
+  try {
+    const response = await fetch(`/api/articles/${encodeURIComponent(article.id)}/view`, { method: "POST" });
+    if (!response.ok) throw new Error(`Article view API returned ${response.status}`);
+    const result = await response.json();
+    article.views = result.views;
+    renderAll();
+  } catch (error) {
+    viewedArticleIds.delete(article.id);
+    console.error("Could not record article view:", error);
+  }
+}
+function openReader(id, { updateUrl = true } = {}) {
   const a = state.articles.find(x => x.id === id) || state.articles[0];
   if (!a) return;
-  readerArticleId = a.id; readerMode = "standard";
+  const overlay = document.getElementById("readerOverlay");
+  const isNewArticle = readerArticleId !== a.id;
+  if (!overlay.classList.contains("open")) lastFocusedElement = document.activeElement;
+  if (isNewArticle) readerMode = "standard";
+  readerArticleId = a.id;
+  if (updateUrl) updateStoryUrl(a.id);
+  document.title = `${a.title} | NewsFoxe`;
   const saveButton = document.getElementById("readerSaveBtn");
   const isSaved = state.saved.includes(a.id);
   saveButton.textContent = isSaved ? "Saved" : "Save";
   saveButton.classList.toggle("saved", isSaved);
-  document.getElementById("readerKicker").innerHTML = `<span>${a.category} &bull; ${a.edition}</span>`;
+  document.getElementById("readerKicker").textContent = `${a.category} • ${a.edition}`;
   document.getElementById("readerTitle").textContent = a.title;
   const sourceUrl = /^https:\/\//i.test(a.sourceUrl || "") ? a.sourceUrl : "";
   document.getElementById("readerMeta").innerHTML = `By ${escapeHTML(a.author)} • ${a.readMin || 4} min read${sourceUrl ? ` • <a href="${escapeHTML(sourceUrl)}" target="_blank" rel="noopener noreferrer">Read original at ${escapeHTML(a.source)}</a>` : ""}`;
   const readerImg = document.getElementById("readerImg");
-  readerImg.hidden = !a.image;
-  readerImg.src = a.image || "";
+  const imageUrl = typeof a.image === "string" && /^https:\/\//i.test(a.image) ? a.image : "";
+  readerImg.hidden = !imageUrl;
+  readerImg.src = imageUrl;
+  readerImg.alt = a.title;
   renderReaderBody(a);
   const related = state.articles.filter(x => x.id !== a.id && x.category === a.category).slice(0, 2);
   document.getElementById("readerRelated").innerHTML = related.length ? `<div style="font-size:12px;font-weight:800;margin-bottom:8px;">MORE IN ${escapeHTML(a.category.toUpperCase())}</div>` + related.map(r => `<div class="wire-item" data-open="${escapeHTML(r.id)}"><div class="wire-head">${escapeHTML(r.title)}</div></div>`).join("") : "";
   document.querySelectorAll("#readerRelated [data-open]").forEach(el => el.onclick = () => openReader(el.dataset.open));
-  document.getElementById("readerOverlay").classList.add("open");
+  overlay.classList.add("open");
+  if (!overlay.contains(document.activeElement)) document.getElementById("closeReaderBtn").focus();
+  void recordArticleView(a);
 }
 function renderReaderBody(a) {
   const el = document.getElementById("readerBody");
@@ -217,7 +286,7 @@ document.getElementById("savedToggleBtn").onclick = () => { state.savedOnly = !s
 document.getElementById("sortSelect").onchange = (e) => { state.sort = e.target.value; saveState(); renderAll(); };
 document.getElementById("resetFiltersBtn").onclick = () => { state.category = "Top Stories"; state.search = ""; state.metro = ""; state.savedOnly = false; saveState(); renderAll(); };
 document.getElementById("searchForm").onsubmit = (e) => { e.preventDefault(); state.search = document.getElementById("searchInput").value; saveState(); renderAll(); };
-document.getElementById("closeReaderBtn").onclick = () => document.getElementById("readerOverlay").classList.remove("open");
+document.getElementById("closeReaderBtn").onclick = closeReader;
 document.getElementById("readerSaveBtn").onclick = () => {
   if (readerArticleId) toggleSavedArticle(readerArticleId);
 };
@@ -226,28 +295,25 @@ document.getElementById("modeStandard").onclick = () => { readerMode = "standard
 document.getElementById("modePolicy").onclick = () => { readerMode = "policy"; openReader(readerArticleId); };
 document.getElementById("fontSmaller").onclick = () => { readerFontPx = Math.max(13, readerFontPx - 1); document.getElementById("readerBody").style.fontSize = readerFontPx + "px"; };
 document.getElementById("fontLarger").onclick = () => { readerFontPx = Math.min(22, readerFontPx + 1); document.getElementById("readerBody").style.fontSize = readerFontPx + "px"; };
-document.getElementById("copyLinkBtn").onclick = () => { navigator.clipboard?.writeText(location.href).catch(() => {}); showToast("Story link copied"); };
-
-const openStudio = () => document.getElementById("studioOverlay").classList.add("open");
-document.getElementById("openStudioBtn").onclick = openStudio;
-document.getElementById("footerStudioBtn").onclick = openStudio;
-document.getElementById("closeStudioBtn").onclick = () => document.getElementById("studioOverlay").classList.remove("open");
-document.getElementById("studioAiPolish").onclick = () => {
-  const t = document.getElementById("studioTitle");
-  if (t.value.trim()) t.value = t.value.trim().replace(/\.$/, "") + " — What It Means for U.S. Markets";
-  showToast("Headline polished");
-};
-document.getElementById("studioForm").onsubmit = (e) => {
-  e.preventDefault();
-  showToast("Only the U.S. news feed can publish stories");
+document.getElementById("copyLinkBtn").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(window.location.href);
+    showToast("Story link copied");
+  } catch (error) {
+    console.error("Could not copy story link:", error);
+    showToast("Could not copy story link");
+  }
 };
 
-const openAi = () => document.getElementById("aiDrawer").classList.add("open");
-document.getElementById("openAiBtn").onclick = openAi;
-document.getElementById("footerAiBtn").onclick = openAi;
-document.getElementById("closeAiBtn").onclick = () => document.getElementById("aiDrawer").classList.remove("open");
-function pushAiReply(question) {
-  const box = document.getElementById("aiMessages");
+const openHeadlineSearch = () => document.getElementById("headlineSearchDrawer").classList.add("open");
+document.getElementById("openSearchBtn").onclick = openHeadlineSearch;
+document.getElementById("footerSearchBtn").onclick = event => {
+  event.preventDefault();
+  openHeadlineSearch();
+};
+document.getElementById("closeSearchBtn").onclick = () => document.getElementById("headlineSearchDrawer").classList.remove("open");
+function showHeadlineResults(question) {
+  const box = document.getElementById("headlineSearchMessages");
   box.innerHTML += `<div style="align-self:flex-end;background:var(--accent);color:#fff;padding:8px 12px;border-radius:10px;font-size:13px;max-width:85%;">${escapeHTML(question)}</div>`;
   const q = question.toLowerCase();
   let matches = state.articles.filter(article =>
@@ -263,10 +329,37 @@ function pushAiReply(question) {
   box.innerHTML += `<div style="align-self:flex-start;background:var(--surface-2);border:1px solid var(--line);padding:9px 12px;border-radius:10px;font-size:13px;max-width:88%;">${reply}</div>`;
   box.scrollTop = box.scrollHeight;
 }
-document.querySelectorAll(".ai-preset").forEach(b => b.onclick = () => { openAi(); pushAiReply(b.dataset.q); });
-document.getElementById("aiForm").onsubmit = (e) => { e.preventDefault(); const inp = document.getElementById("aiInput"); if (!inp.value.trim()) return; pushAiReply(inp.value.trim()); inp.value = ""; };
+document.querySelectorAll(".headline-search-preset").forEach(button => button.onclick = () => {
+  openHeadlineSearch();
+  showHeadlineResults(button.dataset.q);
+});
+document.getElementById("headlineSearchForm").onsubmit = event => {
+  event.preventDefault();
+  const input = document.getElementById("headlineSearchInput");
+  if (!input.value.trim()) return;
+  showHeadlineResults(input.value.trim());
+  input.value = "";
+};
 document.getElementById("footerResetBtn").onclick = () => { localStorage.removeItem(STORAGE_KEY); state = loadState(); loadArticlesFromDatabase(); renderAll(); showToast("Reading preferences reset"); };
-window.addEventListener("keydown", (e) => { if (e.key === "Escape") { document.getElementById("readerOverlay").classList.remove("open"); document.getElementById("studioOverlay").classList.remove("open"); document.getElementById("aiDrawer").classList.remove("open"); } });
+window.addEventListener("keydown", event => {
+  const readerOverlay = document.getElementById("readerOverlay");
+  if (event.key === "Escape") {
+    if (readerOverlay.classList.contains("open")) closeReader();
+    document.getElementById("headlineSearchDrawer").classList.remove("open");
+  }
+  if (event.key !== "Tab" || !readerOverlay.classList.contains("open")) return;
+  const focusable = [...readerOverlay.querySelectorAll("button:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])")];
+  if (!focusable.length) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+});
 
 async function loadArticlesFromDatabase() {
   try {
@@ -277,6 +370,16 @@ async function loadArticlesFromDatabase() {
     state.articles = articles.filter(article => article.country === "US" && article.sourceUrl);
     saveState();
     renderAll();
+    const requestedStoryId = new URLSearchParams(window.location.search).get("story");
+    if (requestedStoryId) {
+      const requestedArticle = state.articles.find(article => article.id === requestedStoryId);
+      if (requestedArticle) {
+        openReader(requestedArticle.id, { updateUrl: false });
+      } else {
+        updateStoryUrl(null);
+        showToast("That story is no longer available");
+      }
+    }
   } catch (error) {
     console.error("Could not load U.S. news:", error);
     showToast("U.S. news is temporarily unavailable");

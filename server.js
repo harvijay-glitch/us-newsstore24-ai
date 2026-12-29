@@ -10,7 +10,6 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 const MONGO_URI = process.env.MONGO_URI || "";
 const GNEWS_API_KEY = process.env.GNEWS_API_KEY || "";
 const CRON_SECRET = process.env.CRON_SECRET || "";
@@ -172,6 +171,31 @@ app.get("/api/articles", async (_req, res) => {
   }
 });
 
+app.post("/api/articles/:id/view", async (req, res) => {
+  const id = req.params.id;
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
+    return res.status(400).json({ error: "Invalid article ID" });
+  }
+
+  try {
+    if (!(await connectDatabase())) {
+      return res.status(503).json({ error: "News database is not configured" });
+    }
+
+    const article = await Article.findOneAndUpdate({
+      id,
+      country: "US",
+      expiresAt: { $gt: new Date() }
+    }, { $inc: { views: 1 } }, { new: true }).select({ views: 1 }).lean();
+
+    if (!article) return res.status(404).json({ error: "Article not found" });
+    return res.json({ views: article.views });
+  } catch (error) {
+    console.error("Article view update failed:", error.message);
+    return res.status(500).json({ error: "Could not record article view" });
+  }
+});
+
 app.get("/api/cron/import-us-news", async (req, res) => {
   if (!isAuthorizedCron(req)) return res.status(401).json({ error: "Unauthorized" });
   if (!GNEWS_API_KEY) return res.status(503).json({ error: "GNEWS_API_KEY is not configured" });
@@ -295,36 +319,6 @@ app.get("/api/cron/import-us-news", async (req, res) => {
   } catch (error) {
     console.error("U.S. news import failed:", error.message);
     return res.status(500).json({ error: "U.S. news import failed" });
-  }
-});
-
-app.post("/api/ai/ask", async (req, res) => {
-  const prompt = String(req.body?.prompt || "").trim();
-  if (!prompt) return res.status(400).json({ error: "Prompt is required" });
-
-  if (!GEMINI_API_KEY) {
-    return res.json({
-      source: "fallback",
-      reply: "Add GEMINI_API_KEY to .env for live Gemini AI responses."
-    });
-  }
-
-  try {
-    const r = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: prompt }] }]
-        })
-      }
-    );
-    const data = await r.json();
-    const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || "No response.";
-    res.json({ source: "gemini", reply });
-  } catch (err) {
-    res.status(500).json({ error: String(err) });
   }
 });
 
