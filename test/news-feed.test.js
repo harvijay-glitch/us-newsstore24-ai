@@ -5,7 +5,7 @@ process.env.MONGO_URI = "";
 process.env.GNEWS_API_KEY = "";
 process.env.CRON_SECRET = "test-cron-secret";
 
-const { default: app } = await import("../server.js");
+const { default: app, isEligibleFeedArticle } = await import("../server.js");
 let server;
 let baseUrl;
 
@@ -36,4 +36,24 @@ test("scheduled importer reports when its news provider key is missing", async (
   });
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: "GNEWS_API_KEY is not configured" });
+});
+
+test("feed accepts U.S.-filtered results when GNews omits source country metadata", () => {
+  assert.equal(isEligibleFeedArticle({
+    title: "A U.S. headline",
+    lang: "en",
+    url: "https://example.com/story",
+    source: { name: "Example News" }
+  }), true);
+});
+
+test("feed rejects explicitly non-U.S. sources and non-HTTPS URLs", () => {
+  const baseArticle = {
+    title: "A U.S. headline",
+    lang: "en",
+    url: "https://example.com/story",
+    source: { country: "ca" }
+  };
+  assert.equal(isEligibleFeedArticle(baseArticle), false);
+  assert.equal(isEligibleFeedArticle({ ...baseArticle, source: {}, url: "http://example.com/story" }), false);
 });

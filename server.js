@@ -63,6 +63,18 @@ function getUtcDayStart(date) {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
+export function isEligibleFeedArticle(article) {
+  const sourceCountry = typeof article?.source?.country === "string"
+    ? article.source.country.toLowerCase()
+    : "";
+
+  return (!sourceCountry || sourceCountry === "us") &&
+    (!article?.lang || article.lang === "en") &&
+    Boolean(article?.title) &&
+    typeof article?.url === "string" &&
+    /^https:\/\//i.test(article.url);
+}
+
 app.use(express.json({ limit: "1mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
@@ -121,12 +133,9 @@ app.get("/api/cron/import-us-news", async (req, res) => {
     let imported = 0;
     for (const article of feed.articles) {
       if (imported >= remaining) break;
-      if (article?.source?.country?.toLowerCase() !== "us" ||
-          article?.lang && article.lang !== "en" ||
-          !article?.title || !article?.url) continue;
+      if (!isEligibleFeedArticle(article)) continue;
 
       const sourceUrl = String(article.url);
-      if (!/^https:\/\//i.test(sourceUrl)) continue;
       if (await Article.exists({ sourceUrl })) continue;
 
       const description = String(article.description || "").trim();
