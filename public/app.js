@@ -5,7 +5,6 @@ const METROS = ["New York", "Washington, D.C.", "Los Angeles", "Chicago", "Austi
 const STORAGE_KEY = "usns24_state_v1";
 let state = loadState();
 let readerArticleId = null;
-let readerMode = "standard";
 let readerFontPx = 16;
 let lastFocusedElement = null;
 const viewedArticleIds = new Set();
@@ -50,10 +49,21 @@ function showToast(msg) {
 }
 function updateClocks() {
   const now = new Date();
-  const fmt = (tz) => new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "2-digit", minute: "2-digit" }).format(now);
-  document.getElementById("clockEst").textContent = "EST " + fmt("America/New_York");
-  document.getElementById("clockCst").textContent = "CST " + fmt("America/Chicago");
-  document.getElementById("clockPst").textContent = "PST " + fmt("America/Los_Angeles");
+  const fmt = (timeZone) => {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZoneName: "short"
+    }).formatToParts(now);
+    const zoneIndex = parts.findIndex(part => part.type === "timeZoneName");
+    const time = parts.slice(0, zoneIndex).map(part => part.value).join("").trim();
+    const zone = parts[zoneIndex]?.value || "";
+    return `${zone} ${time}`;
+  };
+  document.getElementById("clockEst").textContent = fmt("America/New_York");
+  document.getElementById("clockCst").textContent = fmt("America/Chicago");
+  document.getElementById("clockPst").textContent = fmt("America/Los_Angeles");
   document.getElementById("todayDate").textContent = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(now);
 }
 function filteredArticles() {
@@ -232,9 +242,7 @@ function openReader(id, { updateUrl = true } = {}) {
   const a = state.articles.find(x => x.id === id) || state.articles[0];
   if (!a) return;
   const overlay = document.getElementById("readerOverlay");
-  const isNewArticle = readerArticleId !== a.id;
   if (!overlay.classList.contains("open")) lastFocusedElement = document.activeElement;
-  if (isNewArticle) readerMode = "standard";
   readerArticleId = a.id;
   if (updateUrl) updateStoryUrl(a.id);
   document.title = `${a.title} | NewsFoxe`;
@@ -262,12 +270,10 @@ function openReader(id, { updateUrl = true } = {}) {
 function renderReaderBody(a) {
   const el = document.getElementById("readerBody");
   el.style.fontSize = readerFontPx + "px";
-  el.innerHTML = readerMode === "eli5"
-    ? `<p><strong>ELI5 Brief:</strong> ${escapeHTML(a.summary)}</p>`
-    : readerMode === "policy"
-      ? `<p><strong>Policy &amp; Market Note:</strong> ${escapeHTML(a.summary)}</p><p>${escapeHTML(a.body)}</p>`
-      : `<p>${escapeHTML(a.summary)}</p><p>${escapeHTML(a.body)}</p>`;
-  ["modeEli5", "modeStandard", "modePolicy"].forEach(id => document.getElementById(id).classList.toggle("saved", id === "mode" + readerMode[0].toUpperCase() + readerMode.slice(1)));
+  const summary = String(a.summary || "").trim();
+  const body = String(a.body || "").trim();
+  const paragraphs = [summary, body && body !== summary ? body : ""].filter(Boolean);
+  el.innerHTML = paragraphs.map(paragraph => `<p>${escapeHTML(paragraph)}</p>`).join("");
 }
 function renderAll() {
   document.body.classList.toggle("dark", state.dark);
@@ -290,9 +296,6 @@ document.getElementById("closeReaderBtn").onclick = closeReader;
 document.getElementById("readerSaveBtn").onclick = () => {
   if (readerArticleId) toggleSavedArticle(readerArticleId);
 };
-document.getElementById("modeEli5").onclick = () => { readerMode = "eli5"; openReader(readerArticleId); };
-document.getElementById("modeStandard").onclick = () => { readerMode = "standard"; openReader(readerArticleId); };
-document.getElementById("modePolicy").onclick = () => { readerMode = "policy"; openReader(readerArticleId); };
 document.getElementById("fontSmaller").onclick = () => { readerFontPx = Math.max(13, readerFontPx - 1); document.getElementById("readerBody").style.fontSize = readerFontPx + "px"; };
 document.getElementById("fontLarger").onclick = () => { readerFontPx = Math.min(22, readerFontPx + 1); document.getElementById("readerBody").style.fontSize = readerFontPx + "px"; };
 document.getElementById("copyLinkBtn").onclick = async () => {

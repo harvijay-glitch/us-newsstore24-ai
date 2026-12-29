@@ -24,10 +24,20 @@ after(async () => {
   if (server) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
 });
 
-test("news API returns no demo headlines when the feed database is not configured", async () => {
+test("news API reports when the feed database is not configured", async () => {
   const response = await fetch(`${baseUrl}/api/articles`);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "News database is not configured" });
+});
+
+test("responses include baseline security headers and hide Express details", async () => {
+  const response = await fetch(`${baseUrl}/`);
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), []);
+  assert.equal(response.headers.get("x-powered-by"), null);
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("x-frame-options"), "DENY");
+  assert.equal(response.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+  assert.equal(response.headers.get("permissions-policy"), "camera=(), microphone=(), geolocation=()");
 });
 
 test("article view counter rejects invalid IDs", async () => {

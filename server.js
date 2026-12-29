@@ -9,6 +9,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+app.disable("x-powered-by");
 const PORT = process.env.PORT || 3000;
 const MONGO_URI = process.env.MONGO_URI || "";
 const GNEWS_API_KEY = process.env.GNEWS_API_KEY || "";
@@ -163,11 +164,20 @@ export function isEligibleFeedArticle(article) {
 }
 
 app.use(express.json({ limit: "1mb" }));
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  next();
+});
 app.use(express.static(path.join(__dirname, "public")));
 
 app.get("/api/articles", async (_req, res) => {
   try {
-    if (!(await connectDatabase())) return res.json([]);
+    if (!(await connectDatabase())) {
+      return res.status(503).json({ error: "News database is not configured" });
+    }
     const articles = await Article.find({
       country: "US",
       sourceUrl: { $exists: true, $ne: "" },
@@ -293,7 +303,6 @@ app.get("/api/cron/import-us-news", async (req, res) => {
           featured: imported === 0,
           image,
           summary,
-          body: summary,
           country: "US",
           source: String(article.source.name || "News source"),
           sourceUrl,
