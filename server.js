@@ -54,9 +54,18 @@ function isAuthorizedCron(req) {
   const expected = `Bearer ${CRON_SECRET}`;
   const providedBuffer = Buffer.from(authorization);
   const expectedBuffer = Buffer.from(expected);
-  return Boolean(CRON_SECRET) &&
+  const authorized = Boolean(CRON_SECRET) &&
     providedBuffer.length === expectedBuffer.length &&
     timingSafeEqual(providedBuffer, expectedBuffer);
+  if (!authorized) {
+    console.warn("Cron authorization rejected:", {
+      secretConfigured: Boolean(CRON_SECRET),
+      authorizationProvided: Boolean(authorization),
+      expectedLength: expectedBuffer.length,
+      providedLength: providedBuffer.length
+    });
+  }
+  return authorized;
 }
 
 function getUtcDayStart(date) {
