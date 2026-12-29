@@ -113,7 +113,7 @@ test("weather endpoint returns current conditions for the configured U.S. cities
   globalThis.fetch = async (input, options) => {
     const url = new URL(String(input));
     if (url.hostname === "api.open-meteo.com") {
-      assert.equal(url.searchParams.get("temperature_unit"), "fahrenheit");
+      assert.equal(url.searchParams.get("temperature_unit"), "celsius");
       assert.equal(url.searchParams.get("latitude"), "40.7128,38.9072,41.8781,34.0522");
       assert.equal(options.signal instanceof AbortSignal, true);
       return new Response(JSON.stringify(weather), {

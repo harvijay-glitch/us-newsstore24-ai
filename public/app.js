@@ -262,9 +262,9 @@ async function loadWeatherWidget() {
       }
       return `<div class="weather-cell">
         <div class="weather-city">${escapeHTML(location.name)}</div>
-        <div class="weather-temp">${escapeHTML(location.temperature.toFixed(0))}&deg;F</div>
+        <div class="weather-temp">${escapeHTML(location.temperature.toFixed(0))}&deg;C</div>
         <div>${escapeHTML(location.condition)}</div>
-        <div class="weather-feels">Feels ${escapeHTML(location.feelsLike.toFixed(0))}&deg;</div>
+        <div class="weather-feels">Feels ${escapeHTML(location.feelsLike.toFixed(0))}&deg;C</div>
       </div>`;
     }).join("");
     document.getElementById("weatherUpdated").textContent = `Updated ${formatWidgetUpdate(data.fetchedAt)}`;

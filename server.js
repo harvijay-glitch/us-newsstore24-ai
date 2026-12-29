@@ -67,7 +67,7 @@ async function fetchCurrentWeather() {
     latitude: WEATHER_LOCATIONS.map(location => location.latitude).join(","),
     longitude: WEATHER_LOCATIONS.map(location => location.longitude).join(","),
     current: "temperature_2m,apparent_temperature,weather_code",
-    temperature_unit: "fahrenheit",
+    temperature_unit: "celsius",
     timezone: "auto"
   }).toString();
 
