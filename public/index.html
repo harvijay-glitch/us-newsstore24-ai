@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>US NewsStore24 — Ultra-Premium American Editorial Portal</title>
+  <title>NewsFoxe — U.S. News and National Headlines</title>
+  <link rel="icon" type="image/svg+xml" href="/newsfoxe-logo.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&display=swap" rel="stylesheet" />
@@ -31,8 +32,11 @@
   <header class="masthead">
     <div class="masthead-inner">
       <div class="meta-left" id="todayDate">Thursday, December 24, 2026</div>
-      <a class="brand" href="#top" id="brandReset">US News<span>Store24</span></a>
-      <div class="meta-right">U.S. NATIONAL HEADLINES &bull; SOURCE LINKS &bull; DAILY UPDATES</div>
+      <a class="brand" href="#top" id="brandReset" aria-label="NewsFoxe home">
+        <img class="brand-icon" src="/newsfoxe-logo.svg" alt="" />
+        <span class="brand-label">News<span class="brand-accent">Foxe</span></span>
+      </a>
+      <div class="meta-right">U.S. NEWS &bull; TRUSTED SOURCES &bull; DAILY UPDATES</div>
     </div>
   </header>
 
@@ -110,7 +114,10 @@
   <footer>
     <div class="footer-inner">
       <div>
-        <div class="brand" style="text-align:left;color:#fff;font-size:32px;">US News<span style="color:#ef4444;">Store24</span></div>
+        <div class="brand footer-brand">
+          <img class="brand-icon" src="/newsfoxe-logo.svg" alt="" />
+          <span class="brand-label">News<span class="brand-accent">Foxe</span></span>
+        </div>
         <p style="font-size:13px;color:#94a3b8;margin-top:10px;">Daily U.S. national headlines from U.S.-based sources, with source links and automatic seven-day cleanup.</p>
       </div>
       <div class="footer-col">
@@ -130,7 +137,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>&copy; 2026 US NewsStore24. All rights reserved.</span>
+      <span>&copy; 2026 NewsFoxe. All rights reserved.</span>
       <span>Built for American Editorial Speed &amp; Clarity</span>
     </div>
   </footer>

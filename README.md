@@ -22,7 +22,7 @@ Open http://localhost:3000.
 ## U.S. news feed
 
 Vercel calls `/api/cron/import-us-news` once daily at 13:00 UTC. The importer
-accepts up to five English national headlines returned by GNews's U.S. country
+accepts up to ten English national headlines returned by GNews's U.S. country
 filter each UTC day and stores their source link, short description, and HTTPS
 image URL when available. The page uses a labeled illustration if an image
 cannot be loaded. For existing stories without one, the importer can use HTTPS
